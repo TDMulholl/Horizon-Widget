@@ -8,8 +8,8 @@ final class Prefs {
     // London until the phone's own location is used.
     static double lat(SharedPreferences p) { return p.getFloat("lat", 51.51f); }
     static double lon(SharedPreferences p) { return p.getFloat("lon", -0.13f); }
-    /** The Fold's cover screen is about 340 dp wide, the inner one about 690. */
-    static boolean isInner(float widthDp) { return widthDp > 450; }
+    /** The Fold's cover screen is 344 to 480 dp wide, the inner one 690 or more, by display size setting. */
+    static boolean isInner(float widthDp) { return widthDp > 500; }
 
     static int theme(SharedPreferences p, boolean inner) { return p.getInt(inner ? "themeInner" : "themeCover", 0); }
 
@@ -20,5 +20,6 @@ final class Prefs {
         return p.contains(key) || !inner ? p.getBoolean(key, true) : HorizonWidget.brightWallpaper(c);
     }
 
+    static boolean eggs(SharedPreferences p) { return p.getBoolean("eggs", true); }
     static boolean labels(SharedPreferences p) { return p.getBoolean("labels", false); }
 }

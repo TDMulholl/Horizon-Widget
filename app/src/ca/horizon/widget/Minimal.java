@@ -11,7 +11,7 @@ class Minimal extends Scene {
     private final Paint cut = new Paint(Paint.ANTI_ALIAS_FLAG);
     { flake = 0.65f; cut.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR)); }
 
-    @Override int inkColor() { return darkInk ? 0xFF15202B : 0xFFFFFFFF; }
+    @Override int inkColor() { return darkInk ? pal.darkInk : pal.lightInk; }
     @Override int rainColor() { return ink; }
     @Override int snowColor() { return ink; }
     @Override float hill(float px, float phase, float size) { return base; }
@@ -79,13 +79,23 @@ class Minimal extends Scene {
         for (int i = 0; i < n; i++) c.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * base * 0.8f, 0.9f * dp, fill);
     }
 
-    @Override void cloud(float cx, float cy, float s, int bright, int under, float strength) {
-        outline(cloudShape(cx, cy, s * 0.92f), 1.5f);
+    @Override void cloud(Cloud k, int bright, int under) { outline(k.path(), 1.4f); }
+
+    @Override void bolt(Path p, float x, float from, float tall) {
+        fill.setColor(ink);
+        c.drawPath(p, fill);
     }
 
-    @Override void bolt(Path p) { outline(p, 1.5f); }
+    @Override int farColor() { return ink; }
+    @Override int nearColor() { return ink; }
+    @Override void shape(Path p, int color) { outline(p, 1.1f); }
+    @Override void solid(Path p, int color) { if (color == ink) super.solid(p, ink); else trace(p, ink, 0.9f * dp); }
+    @Override void trace(Path p, int color, float width) { super.trace(p, ink, Math.min(width, 1.2f * dp)); }
 
-    @Override void boltGlow(float x, float y, float radius) { }
+    @Override void lamp(float x, float y, float size, int color) {
+        fill.setColor(ink);
+        c.drawCircle(x, y, size * 0.8f, fill);
+    }
 
     @Override void fog() {
         float gap = Math.min(h * 0.10f, 13 * dp);

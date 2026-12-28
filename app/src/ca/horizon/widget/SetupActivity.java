@@ -84,6 +84,20 @@ public class SetupActivity extends Activity {
         });
         page.addView(labels);
 
+        Switch eggs = new Switch(this);
+        eggs.setText("Easter eggs");
+        eggs.setTextSize(15);
+        eggs.setGravity(Gravity.CENTER_VERTICAL);
+        eggs.setMinHeight(px(56));
+        eggs.setChecked(Prefs.eggs(prefs));
+        eggs.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean on) {
+                prefs.edit().putBoolean("eggs", on).apply();
+                show();
+            }
+        });
+        page.addView(eggs);
+
         TextView credit = new TextView(this);
         credit.setText("Weather data by Open-Meteo.com (CC BY 4.0). Your location is rounded to about 1 km before it is sent there.");
         credit.setTextSize(13);

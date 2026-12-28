@@ -32,11 +32,19 @@ class Scene {
     double lat, lon;
     Weather weather; // null: only the sky
     boolean darkInk; // for bright wallpapers
+    boolean inner; // which screen: sets the colours and the Easter eggs
+    boolean eggs;
+    float person = 0; // least height of a figure, in canvas units
+    java.util.TimeZone zone = java.util.TimeZone.getDefault();
     String riseText, setText, tempText; // null: no labels
 
     Canvas c;
     float w, h, dp, base, top, r, edge;
     int ink;
+    Palette pal;
+    boolean dayTime, bodyUp;
+    double cover;
+    Sky.Pass pass;
     float flake = 1; // size of snow
     float light; // 0 at night, 1 by day
     final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -44,6 +52,7 @@ class Scene {
 
     void draw(Canvas canvas, int width, int height, float density) {
         c = canvas; w = width; h = height; dp = density;
+        pal = Palette.of(inner);
         ink = inkColor();
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
@@ -57,9 +66,11 @@ class Scene {
         double[] sun = Sky.at(Sky.SUN, now, lat, lon);
         boolean day = Sky.isUp(Sky.SUN, now, lat, lon);
         int body = day ? Sky.SUN : Sky.MOON;
-        Sky.Pass pass = Sky.pass(body, now, lat, lon);
+        pass = Sky.pass(body, now, lat, lon);
         boolean up = day || Sky.isUp(Sky.MOON, now, lat, lon);
-        double cover = weather == null ? 0 : weather.cloud;
+        cover = weather == null ? 0 : weather.cloud;
+        dayTime = day;
+        bodyUp = up;
         light = (float) Math.max(0, Math.min(1, (sun[0] + 6) / 12)); // 0 at night, 1 by day
 
         float bx = w / 2, by = top;
@@ -76,7 +87,7 @@ class Scene {
         if (pass != null) arc(body, pass);
         c.restore();
 
-        clouds(cover, false, bx, by);
+        backClouds(bx, by);
         if (up) {
             c.save();
             c.clipPath(hills);
@@ -85,13 +96,20 @@ class Scene {
         }
         c.save();
         c.clipPath(hills);
+        if (eggs) Eggs.sky(this, bx, by);
         if (weather != null) {
             if (weather.thunder()) bolts(bx);
             if (weather.rain()) rain();
             if (weather.snow()) snow();
         }
         c.restore();
-        clouds(cover, up, bx, by);
+        if (up) frontCloud(bx, by);
+        if (eggs) {
+            c.save();
+            c.clipPath(hills);
+            Eggs.land(this);
+            c.restore();
+        }
         ground();
         if (weather != null) {
             if (weather.fog()) fog();
@@ -100,9 +118,9 @@ class Scene {
         if (labels) labels();
     }
 
-    int inkColor() { return darkInk ? 0xFF1C2733 : Color.WHITE; }
-    int rainColor() { return darkInk ? 0xFF2F6FB5 : weather.freezing() ? 0xFFC8F2FF : 0xFF9CCBFF; }
-    int snowColor() { return darkInk ? 0xFF6F93B8 : Color.WHITE; }
+    int inkColor() { return darkInk ? pal.darkInk : pal.lightInk; }
+    int rainColor() { return darkInk ? pal.rainDark : weather.freezing() ? pal.snowLight : pal.rainLight; }
+    int snowColor() { return darkInk ? pal.snowDark : pal.snowLight; }
 
     /** Room under the horizon. */
     float below(boolean labels) { return Math.max(h * 0.15f, (labels ? 21 : 8) * dp); }
@@ -164,7 +182,7 @@ class Scene {
         // fades to nothing at the bottom and at both sides
         int layer = c.saveLayer(0, 0, w, h, null);
         fill.setColor(Color.BLACK);
-        fill.setShader(new LinearGradient(0, base - size, 0, h, alpha(white ? Color.WHITE : ink, white ? 0.60f : 0.20f), alpha(ink, 0), Shader.TileMode.CLAMP));
+        fill.setShader(new LinearGradient(0, base - size, 0, h, alpha(white ? pal.snowLight : pal.land, white ? 0.80f : 0.62f), alpha(white ? pal.snowLight : pal.land, 0), Shader.TileMode.CLAMP));
         c.drawPath(land, fill);
         fill.setShader(null);
         line.setColor(ink);
@@ -192,7 +210,7 @@ class Scene {
         int layer = c.saveLayer(0, 0, w, h, null);
         c.save();
         c.scale(2.6f, 1, gx, base);
-        radial(gx, base, h * 0.62f, alpha(0xFFFF9A5A, strength), alpha(0xFFFF6F91, strength * 0.35f));
+        radial(gx, base, h * 0.62f, alpha(pal.sunLow, strength), alpha(mix(pal.sunLow, pal.neonWarm, 0.5f), strength * 0.35f));
         c.restore();
         fadeSides(0.12f);
         c.restoreToCount(layer);
@@ -202,7 +220,7 @@ class Scene {
 
     void sun(float x, float y, double alt, double cover) {
         float t = (float) Math.max(0, Math.min(1, alt / 18));
-        int core = mix(0xFFFF8A45, 0xFFFFD257, t);
+        int core = mix(pal.sunLow, pal.sunHigh, t);
         float strong = 1 - (float) Math.max(0, cover - 40) / 100;
         if (cover > 85) core = mix(core, 0xFFF3EBD6, 0.45f); // pale through a full overcast
         radial(x, y, r * 2.3f, alpha(core, 0.55f * strong), alpha(core, 0.16f * strong));
@@ -230,11 +248,11 @@ class Scene {
         double[] m = Sky.moonLight(now, lat, lon);
         float lit = (float) m[0], strong = 1 - (float) cover / 160;
         radial(x, y, r * 2.2f, alpha(0xFFDCE6FF, 0.42f * strong * (0.4f + 0.6f * lit)), alpha(0xFFDCE6FF, 0.10f * strong));
-        fill.setColor(0xB03A4560); // the unlit side
+        fill.setColor(alpha(mix(pal.far, pal.landDeep, 0.5f), 0.78f)); // the unlit side
         c.drawCircle(x, y, r, fill);
         Path p = litPart(x, y, r);
         c.save();
-        fill.setColor(0xFFF6F2E4);
+        fill.setColor(pal.moon);
         c.drawPath(p, fill);
         c.clipPath(p);
         fill.setColor(0x26808AA0);
@@ -243,7 +261,7 @@ class Scene {
         c.drawCircle(x + r * 0.42f, y + r * 0.42f, r * 0.15f, fill);
         c.restore();
         line.setStrokeWidth(0.8f * dp);
-        line.setColor(darkInk ? 0xFF4A5A78 : 0x66F6F2E4);
+        line.setColor(darkInk ? pal.far : 0x66F6F2E4);
         c.drawCircle(x, y, r, line);
     }
 
@@ -264,61 +282,67 @@ class Scene {
         return weather == null ? 0 : (float) (Math.sin(Math.toRadians(weather.windFrom)) * Math.min(1, weather.wind / 45));
     }
 
-    void clouds(double cover, boolean front, float bx, float by) {
+    int cloudTone(int color) {
+        if (weather.thunder()) color = mix(color, pal.storm, color == pal.cloudTop ? 0.45f : 0.72f);
+        else if (weather.rain() || weather.snow()) color = mix(color, pal.cloudUnder, 0.35f);
+        return mix(color, pal.night, 0.55f * (1 - light));
+    }
+
+    float cloudSize() { return Math.min(h * 0.27f, 50 * dp); }
+
+    float cloudBase() { return Math.max(h * 0.20f, cloudSize() * 0.86f); }
+
+    boolean overcast() { return cover >= 88 || cover >= 60 && (weather.rain() || weather.snow()); }
+
+    // One fixed pattern of size, puffs, height and side step. The number of clouds follows the cloud cover and nothing else.
+    private static final float[] SIZE = {1, 0.66f, 0.86f, 0.60f, 0.94f, 0.74f}, DROP = {0.10f, 0.75f, 0.35f, 0.95f, 0, 0.55f}, STEP = {-0.5f, 0.6f, -0.2f, 0.7f, -0.6f, 0.3f}, LEAN = {0.6f, -0.5f, -0.8f, 0.4f, 0.2f, -0.3f};
+    private static final int[] LOBES = {5, 3, 4, 3, 5, 4};
+
+    void backClouds(float bx, float by) {
         if (weather == null || cover < 12 && !weather.rain() && !weather.snow()) return;
-        boolean wet = weather.rain() || weather.snow();
-        boolean storm = weather.thunder();
-        int bright = mix(0xFF8E9BB3, wet ? 0xFFDDE4EC : 0xFFFFFFFF, 0.25f + 0.75f * light);
-        int under = mix(0xFF55617A, wet ? 0xFF93A1B3 : 0xFFC9D6E4, 0.25f + 0.75f * light);
-        if (storm) { bright = mix(bright, 0xFF59647A, 0.55f); under = mix(under, 0xFF363F55, 0.65f); }
-        float size = Math.min(h * 0.30f, 58 * dp);
-        if (front) { // one cloud tucked under the sun or moon, never over its middle
-            if (cover < 35) return;
-            float s = r * 1.55f;
-            cloud(bx + (bx < w / 2 ? 1 : -1) * r * 0.95f, Math.min(by + r * 1.05f, base - hillSize()), s, bright, under, 0.95f);
+        int top = cloudTone(pal.cloudTop), under = cloudTone(pal.cloudUnder);
+        float size = cloudSize(), y = cloudBase();
+        if (overcast()) {
+            float side = 6 * dp;
+            cloud(Cloud.bank(side + size * 0.5f, w - side - size * 0.3f, y + size * 0.05f, size * 1.05f, 5), mix(top, under, 0.10f), mix(top, under, 0.60f));
+            cloud(Cloud.bank(side, w - side, y + size * 0.36f, size * 0.86f, 8), top, under);
             return;
         }
-        Random rnd = new Random(now / (3 * 3600000L));
-        double full = wet ? Math.max(cover, 75) : cover;
-        int n = Math.max(1, (int) Math.round(full / 100 * w / (size * (full > 85 ? 1.05 : 1.7))));
-        float slot = w / n;
-        for (int i = 0; i < n; i++) {
-            float s = size * (0.72f + 0.38f * rnd.nextFloat());
-            float cx = slot * (i + 0.5f) + slot * 0.45f * (rnd.nextFloat() - 0.5f);
-            cx = Math.max(s * 0.95f, Math.min(w - s * 0.95f, cx));
-            float cy = h * 0.21f + s * 0.36f + h * 0.10f * rnd.nextFloat();
-            cloud(cx, cy, s, bright, under, 0.94f);
+        float each = (cover < 38 ? 230 : cover < 70 ? 150 : 112) * dp * Math.max(0.75f, size / (50 * dp));
+        float margin = 8 * dp, clear = r * 2.7f;
+        boolean across = bodyUp && by - r * 1.2f < y + size * 0.6f; // the sun or moon is at cloud height: leave it room
+        float[][] spans = across ? new float[][] {{margin, bx - clear}, {bx + clear, w - margin}} : new float[][] {{margin, w - margin}};
+        int k = 0;
+        for (float[] span : spans) {
+            float room = span[1] - span[0];
+            if (room < size * 0.9f) continue;
+            int n = Math.max(1, Math.round(room / each));
+            float slot = room / n;
+            for (int i = 0; i < n; i++, k++) {
+                int q = k % SIZE.length;
+                float s = Math.min(size * SIZE[q], slot * 0.86f / (0.45f + 0.24f * LOBES[q]));
+                Cloud made = Cloud.single(0, y + size * 0.30f * DROP[q], s, LOBES[q], LEAN[q]);
+                float slack = (slot - (made.right - made.left)) / 2;
+                cloud(Cloud.single(span[0] + slot * (i + 0.5f) + slack * 0.8f * STEP[q], y + size * 0.30f * DROP[q], s, LOBES[q], LEAN[q]), top, under);
+            }
         }
     }
 
-    /** cy is the flat underside. */
-    Path cloudShape(float cx, float cy, float s) {
-        Path p = new Path();
-        p.addRoundRect(new RectF(cx - s * 0.88f, cy - s * 0.34f, cx + s * 0.88f, cy), s * 0.17f, s * 0.17f, Path.Direction.CW);
-        puff(p, cx - s * 0.42f, cy - s * 0.34f, s * 0.25f);
-        puff(p, cx - s * 0.02f, cy - s * 0.44f, s * 0.36f);
-        puff(p, cx + s * 0.42f, cy - s * 0.30f, s * 0.24f);
-        return p;
+    /** One cloud tucked under the sun or moon, never over its middle. */
+    void frontCloud(float bx, float by) {
+        if (weather == null || cover < 38) return;
+        cloud(Cloud.single(bx + (bx < w / 2 ? 1 : -1) * r * 0.95f, Math.min(by + r * 1.10f, base - hillSize()), r * 1.75f, 4, bx < w / 2 ? -0.6f : 0.6f),
+                cloudTone(pal.cloudTop), cloudTone(pal.cloudUnder));
     }
 
-    void cloud(float cx, float cy, float s, int bright, int under, float strength) {
-        Path p = cloudShape(cx, cy, s);
-        if (darkInk) { // enough tone to stand off a pale sky
-            bright = mix(bright, 0xFFB4C2D3, 0.40f);
-            under = mix(under, 0xFF7088A6, 0.55f);
-        }
+    void cloud(Cloud k, int bright, int under) {
+        if (darkInk) under = mix(under, pal.far, 0.18f); // enough tone to stand off a pale sky
         fill.setColor(Color.BLACK); // the paint's own alpha would thin the shader
-        fill.setShader(new LinearGradient(0, cy - s * 0.8f, 0, cy, alpha(bright, strength), alpha(under, strength), Shader.TileMode.CLAMP));
-        fill.setShadowLayer(3 * dp, 0, 1 * dp, 0x38101828);
-        c.drawPath(p, fill);
+        fill.setShader(new LinearGradient(0, k.top, 0, k.bottom, alpha(bright, 0.97f), alpha(under, 0.97f), Shader.TileMode.CLAMP));
+        fill.setShadowLayer(3 * dp, 0, 1 * dp, 0x40101828);
+        c.drawPath(k.path(), fill);
         fill.clearShadowLayer();
         fill.setShader(null);
-    }
-
-    static void puff(Path p, float x, float y, float r) {
-        Path q = new Path();
-        q.addCircle(x, y, r, Path.Direction.CW);
-        p.op(q, Path.Op.UNION);
     }
 
     void rain() {
@@ -374,39 +398,57 @@ class Scene {
         }
     }
 
+    // Lightning in units of its own height: a main channel and two forks, each point {x, y, half width}.
+    static final float[][][] BOLT = {
+            {{0.02f, 0, 0.020f}, {-0.05f, 0.13f, 0.019f}, {0.03f, 0.19f, 0.018f}, {-0.06f, 0.36f, 0.016f}, {-0.01f, 0.41f, 0.015f}, {-0.10f, 0.60f, 0.012f}, {-0.03f, 0.66f, 0.010f}, {-0.09f, 0.84f, 0.007f}, {-0.07f, 1, 0.001f}},
+            {{0.02f, 0.19f, 0.012f}, {0.11f, 0.31f, 0.010f}, {0.09f, 0.37f, 0.008f}, {0.19f, 0.52f, 0.006f}, {0.18f, 0.64f, 0.001f}},
+            {{-0.095f, 0.59f, 0.008f}, {-0.18f, 0.70f, 0.006f}, {-0.17f, 0.75f, 0.005f}, {-0.23f, 0.88f, 0.001f}}};
+
+    float[] boltPlaces(float bx) {
+        float[] at = w > 2.6f * h ? new float[] {0.30f, 0.66f} : new float[] {bx < w / 2 ? 0.68f : 0.32f};
+        for (int i = 0; i < at.length; i++) {
+            at[i] *= w;
+            if (Math.abs(at[i] - bx) < r * 3.5f) at[i] = bx + (at[i] < bx ? -3.5f : 3.5f) * r;
+        }
+        return at;
+    }
+
+    float boltFrom() { return cloudBase() + cloudSize() * 0.28f; }
+
     void bolts(float bx) {
-        float s = Math.min(h * 0.40f, 60 * dp), y = h * 0.36f;
-        float[] at = w > 480 * dp ? new float[] {0.24f, 0.71f} : new float[] {bx < w / 2 ? 0.74f : 0.27f};
-        for (float f : at) {
-            float x = w * f;
-            if (Math.abs(x - bx) < r * 4) x = bx + (x < bx ? -4 : 4) * r; // clear of the sun or moon
-            Path p = new Path();
-            p.moveTo(x + s * 0.10f, y);
-            p.lineTo(x - s * 0.20f, y + s * 0.52f);
-            p.lineTo(x - s * 0.01f, y + s * 0.52f);
-            p.lineTo(x - s * 0.12f, y + s);
-            p.lineTo(x + s * 0.24f, y + s * 0.36f);
-            p.lineTo(x + s * 0.05f, y + s * 0.36f);
-            p.lineTo(x + s * 0.24f, y);
-            p.close();
-            boltGlow(x, y + s * 0.4f, s * 0.9f);
-            bolt(p);
+        float from = boltFrom(), tall = (base - from) * 0.90f, thick = Math.max(0.9f * dp, Math.min(1.5f * dp, 0.020f * tall)) / (0.020f * tall);
+        int i = 0;
+        for (float x : boltPlaces(bx)) {
+            Path all = new Path();
+            float flip = i++ % 2 == 0 ? 1 : -1;
+            for (float[][] part : BOLT) {
+                Path p = new Path();
+                for (int k = 0; k < part.length; k++) {
+                    float px = x + flip * part[k][0] * tall - part[k][2] * thick * tall, py = from + part[k][1] * tall;
+                    if (k == 0) p.moveTo(px, py); else p.lineTo(px, py);
+                }
+                for (int k = part.length - 1; k >= 0; k--) p.lineTo(x + flip * part[k][0] * tall + part[k][2] * thick * tall, from + part[k][1] * tall);
+                p.close();
+                all.op(p, Path.Op.UNION);
+            }
+            bolt(all, x, from, tall);
         }
     }
 
-    void boltGlow(float x, float y, float radius) { radial(x, y, radius, 0x66FFE27A, 0x18FFE27A); }
-
-    void bolt(Path p) {
-        fill.setColor(0xFFFFDD66);
+    void bolt(Path p, float x, float from, float tall) {
+        radial(x - tall * 0.03f, from + tall * 0.45f, tall * 0.55f, alpha(pal.sunHigh, 0.34f), alpha(pal.sunHigh, 0.10f));
+        fill.setColor(darkInk ? 0xFFF3C04A : 0xFFFFF6DC);
+        fill.setShadowLayer(4 * dp, 0, 0, pal.sunHigh);
         c.drawPath(p, fill);
+        fill.clearShadowLayer();
         if (!darkInk) return;
-        line.setColor(0xFFC98A12);
-        line.setStrokeWidth(1.1f * dp);
+        line.setColor(0xFFA8690F); // an edge, so that it holds on a pale sky
+        line.setStrokeWidth(0.6f * dp);
         c.drawPath(p, line);
     }
 
     void fog() {
-        int mist = darkInk ? mix(ink, 0xFF9FB2C8, 0.75f) : ink;
+        int mist = darkInk ? mix(ink, pal.cloudUnder, 0.80f) : ink;
         Random rnd = new Random(5);
         float lift = Math.min(h * 0.11f, 15 * dp);
         line.setShadowLayer(2 * dp, 0, 0, shade(0.22f));
@@ -442,6 +484,35 @@ class Scene {
         }
         line.setShader(null);
         line.clearShadowLayer();
+    }
+
+    // ---- What the Easter eggs are drawn with; each theme has its own hand
+
+    int farColor() { return darkInk ? mix(pal.far, pal.cloudUnder, 0.25f) : pal.far; }
+    int nearColor() { return pal.near; }
+
+    /** A silhouette large enough to carry the theme's outline. */
+    void shape(Path p, int color) {
+        fill.setColor(color);
+        c.drawPath(p, fill);
+    }
+
+    /** A small silhouette: always solid. */
+    void solid(Path p, int color) {
+        fill.setColor(color);
+        c.drawPath(p, fill);
+    }
+
+    void trace(Path p, int color, float width) {
+        line.setColor(color);
+        line.setStrokeWidth(width);
+        c.drawPath(p, line);
+    }
+
+    void lamp(float x, float y, float size, int color) {
+        radial(x, y, size * 3.2f, alpha(color, 0.65f), alpha(color, 0.18f));
+        fill.setColor(mix(color, Color.WHITE, 0.35f));
+        c.drawCircle(x, y, size, fill);
     }
 
     void labelPaint(Paint t) {

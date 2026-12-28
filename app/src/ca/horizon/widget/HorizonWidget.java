@@ -112,6 +112,8 @@ public class HorizonWidget extends AppWidgetProvider {
         s.lon = Prefs.lon(prefs);
         s.weather = Weather.saved(context, now);
         s.darkInk = Prefs.bright(context, inner);
+        s.inner = inner;
+        s.eggs = Prefs.eggs(prefs);
         if (Prefs.labels(prefs)) {
             boolean day = Sky.isUp(Sky.SUN, now, s.lat, s.lon);
             Sky.Pass p = Sky.pass(day ? Sky.SUN : Sky.MOON, now, s.lat, s.lon);
@@ -119,6 +121,7 @@ public class HorizonWidget extends AppWidgetProvider {
             s.riseText = p == null ? "" : f.format(new Date(p.rise));
             s.setText = p == null ? "" : f.format(new Date(p.set));
             if (s.weather != null) s.tempText = Math.round(s.weather.temp) + "\u00B0C";
+            if (inner && s.eggs) s.tempText = (s.tempText == null ? "" : s.tempText + "  ") + "SD " + Eggs.stardate(now, s.zone);
         }
         return s;
     }

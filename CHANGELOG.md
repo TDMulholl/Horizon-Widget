@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2: Easter eggs and better weather
+
+- Lord of the Rings on the cover screen, Star Trek on the inner screen.
+- Stardate beside the temperature on the inner screen.
+- Colours matched to both wallpapers.
+- Clouds redrawn with even spacing.
+- Thinner, finer lightning.
+
 ## 1.1: Themes
 
 - Synthwave, Minimalist and Pixel art join the first look, now called Classic.
