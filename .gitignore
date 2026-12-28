@@ -1,0 +1,8 @@
+signing/
+*.apk
+*.idsig
+build/
+*.keystore
+*.jks
+__pycache__/
+lib/
