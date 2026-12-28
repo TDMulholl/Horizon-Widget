@@ -36,12 +36,21 @@ class Scene {
     boolean darkInk; // for bright wallpapers
     boolean inner; // which screen: sets the colours and the Easter eggs
     boolean eggs;
+    int eggCount = 1, eggCycle = 60, eggOften = 60; // how many at once, minutes for each turn, percent of turns that show something
+    boolean eggShuffle;
+    float eggSize = 1, eggClear = 0.75f; // 0 to 1; 0.75 is as they are drawn
+    java.util.Set<Integer> eggsOff = new java.util.HashSet<Integer>();
+    int[] shown = {}; // the Easter eggs that were drawn
+    int only; // an Easter egg to show whatever the time, for previews
+    boolean showArc = true, showForecast = true;
+    int chance = 30; // least chance for a forecast mark, in percent
+    float clouds = 1, thick = 1; // amount of cloud, width of lines
     java.util.TimeZone zone = java.util.TimeZone.getDefault();
     String riseText, setText, tempText; // null: no labels
 
     Canvas c;
     float w, h, dp, base, top, r, edge, sunX, sunY;
-    float standsFrom, standsTo; // where an Easter egg stands on the ground
+    final List<float[]> busy = new ArrayList<float[]>(); // where Easter eggs are: x, y, half width, half height
     float[][] marks; // the forecast on the path
     int ink;
     Palette pal;
@@ -60,7 +69,7 @@ class Scene {
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
-        boolean labels = riseText != null;
+        boolean labels = riseText != null || tempText != null;
         base = h - below(labels);
         r = Math.max(8 * dp, Math.min(24 * dp, h * 0.115f));
         top = r * 2.2f;
@@ -86,12 +95,13 @@ class Scene {
 
         makeHills();
         marks = expected(body);
-        standsFrom = standsTo = -1;
+        busy.clear();
+        shown = eggs || only != 0 ? Eggs.pick(this) : new int[0];
         c.save();
         c.clipPath(hills);
         if (light < 0.5f) stars((1 - light * 2) * (float) (1 - cover / 115));
         if (sun[0] < 10 && sun[0] > -9) glow(sun);
-        if (pass != null) arc(body, pass);
+        if (pass != null && showArc) arc(body, pass);
         c.restore();
 
         backClouds(bx, by);
@@ -103,7 +113,7 @@ class Scene {
         }
         c.save();
         c.clipPath(hills);
-        if (eggs) Eggs.sky(this, bx, by);
+        for (int egg : shown) Eggs.sky(this, egg);
         if (weather != null) {
             if (weather.thunder()) bolts(bx);
             if (weather.rain()) rain();
@@ -111,10 +121,10 @@ class Scene {
         }
         c.restore();
         if (up) frontCloud(bx, by);
-        if (eggs) {
+        if (shown.length > 0) {
             c.save();
             c.clipPath(hills);
-            Eggs.land(this);
+            for (int egg : shown) Eggs.land(this, egg);
             c.restore();
         }
         ground();
@@ -152,7 +162,7 @@ class Scene {
             double alt = Sky.at(body, pass.rise + (long) ((pass.set - pass.rise) * p), lat, lon)[0];
             fill.setColor(alpha(ink, p < here ? (darkInk ? 0.85f : 0.70f) : (darkInk ? 0.45f : 0.35f)));
             fill.setShadowLayer(1.5f * dp, 0, 0, shade(0.35f));
-            c.drawCircle(x(p), y(alt, pass.peak), 1.1f * dp, fill);
+            c.drawCircle(x(p), y(alt, pass.peak), 1.1f * thick * dp, fill);
         }
         fill.clearShadowLayer();
     }
@@ -161,9 +171,9 @@ class Scene {
     float[][] expected(int body) {
         List<float[]> list = new ArrayList<float[]>();
         float last = -1e6f, gap = 15 * dp;
-        for (int i = 0; pass != null && weather != null && i < weather.hours.length; i++) {
+        for (int i = 0; showForecast && pass != null && weather != null && i < weather.hours.length; i++) {
             long t = weather.hours[i] - 30 * 60000L; // each value covers the hour before it: mark its middle
-            int kind = weather.falling(i);
+            int kind = weather.falling(i, chance);
             if (kind == Weather.NOTHING || t < now || t < pass.rise || t > pass.set) continue;
             float px = x(pass.progress(t)), py = y(Sky.at(body, t, lat, lon)[0], pass.peak);
             if (px - last < gap || bodyUp && Math.hypot(px - sunX, py - sunY) < r * 2.2f) continue;
@@ -233,7 +243,7 @@ class Scene {
         fill.setShader(null);
         line.setColor(ink);
         line.setShadowLayer(2 * dp, 0, 0.5f * dp, shade(0.45f));
-        line.setStrokeWidth(1.6f * dp);
+        line.setStrokeWidth(1.6f * thick * dp);
         c.drawPath(ridge(0, size), line);
         line.clearShadowLayer();
         fadeSides(0.14f);
@@ -306,7 +316,7 @@ class Scene {
         c.drawCircle(x - r * 0.25f, y + r * 0.15f, r * 0.30f, fill);
         c.drawCircle(x + r * 0.42f, y + r * 0.42f, r * 0.15f, fill);
         c.restore();
-        line.setStrokeWidth(0.8f * dp);
+        line.setStrokeWidth(0.8f * thick * dp);
         line.setColor(darkInk ? pal.far : 0x66F6F2E4);
         c.drawCircle(x, y, r, line);
     }
@@ -338,14 +348,14 @@ class Scene {
 
     float cloudBase() { return Math.max(h * 0.20f, cloudSize() * 0.86f); }
 
-    boolean overcast() { return cover >= 88 || cover >= 60 && (weather.rain() || weather.snow()); }
+    boolean overcast() { return clouds >= 0.6f && (cover >= 88 || cover >= 60 && (weather.rain() || weather.snow())); }
 
     // One fixed pattern of size, puffs, height and side step. The number of clouds follows the cloud cover and nothing else.
     private static final float[] SIZE = {1, 0.66f, 0.86f, 0.60f, 0.94f, 0.74f}, DROP = {0.10f, 0.75f, 0.35f, 0.95f, 0, 0.55f}, STEP = {-0.5f, 0.6f, -0.2f, 0.7f, -0.6f, 0.3f}, LEAN = {0.6f, -0.5f, -0.8f, 0.4f, 0.2f, -0.3f};
     private static final int[] LOBES = {5, 3, 4, 3, 5, 4};
 
     void backClouds(float bx, float by) {
-        if (weather == null || cover < 12 && !weather.rain() && !weather.snow()) return;
+        if (weather == null || clouds <= 0 || cover < 12 && !weather.rain() && !weather.snow()) return;
         int top = cloudTone(pal.cloudTop), under = cloudTone(pal.cloudUnder);
         float size = cloudSize(), y = cloudBase();
         if (overcast()) {
@@ -354,7 +364,7 @@ class Scene {
             cloud(Cloud.bank(side, w - side, y + size * 0.36f, size * 0.86f, 8), top, under);
             return;
         }
-        float each = (cover < 38 ? 230 : cover < 70 ? 150 : 112) * dp * Math.max(0.75f, size / (50 * dp));
+        float each = (cover < 38 ? 230 : cover < 70 ? 150 : 112) / clouds * dp * Math.max(0.75f, size / (50 * dp));
         float margin = 8 * dp, clear = r * 2.7f;
         boolean across = bodyUp && by - r * 1.2f < y + size * 0.6f; // the sun or moon is at cloud height: leave it room
         float[][] spans = across ? new float[][] {{margin, bx - clear}, {bx + clear, w - margin}} : new float[][] {{margin, w - margin}};
@@ -376,7 +386,7 @@ class Scene {
 
     /** One cloud tucked under the sun or moon, never over its middle. */
     void frontCloud(float bx, float by) {
-        if (weather == null || cover < 38) return;
+        if (weather == null || clouds <= 0 || cover < 38) return;
         cloud(Cloud.single(bx + (bx < w / 2 ? 1 : -1) * r * 0.95f, Math.min(by + r * 1.10f, base - hillSize()), r * 1.75f, 4, bx < w / 2 ? -0.6f : 0.6f),
                 cloudTone(pal.cloudTop), cloudTone(pal.cloudUnder));
     }
@@ -516,7 +526,7 @@ class Scene {
     void wind() {
         float way = drift() < 0 ? -1 : 1, len = Math.min(w * 0.26f, 120 * dp), curl = Math.min(h * 0.055f, 8 * dp);
         float[][] at = {{0.30f, 0.50f, 1}, {0.68f, 0.60f, 0.8f}, {0.46f, 0.72f, 0.6f}};
-        line.setStrokeWidth(1.7f * dp);
+        line.setStrokeWidth(1.7f * thick * dp);
         line.setShadowLayer(2 * dp, 0, 0, shade(0.40f));
         for (float[] a : at) {
             float x = w * a[0], y = h * a[1], half = len * a[2] / 2, end = x + way * half;
@@ -536,6 +546,12 @@ class Scene {
 
     int farColor() { return darkInk ? mix(pal.far, pal.cloudUnder, 0.25f) : pal.far; }
     int nearColor() { return pal.near; }
+
+    private int eggLayer;
+
+    /** Everything an Easter egg draws goes between these two, so that it can be made fainter as a whole. */
+    void eggBegins() { eggLayer = eggClear >= 0.75f ? c.save() : c.saveLayerAlpha(0, 0, w, h, Math.round(255 * eggClear / 0.75f)); }
+    void eggEnds() { c.restoreToCount(eggLayer); }
 
     /** Only pixel art has these: drawings made cell by cell. Its bottom row stands at y, its middle column at x. */
     boolean sprite(String[] rows, float x, float y) { return false; }
@@ -613,9 +629,11 @@ class Scene {
         t.setTextSize(12 * dp);
         labelPaint(t);
         float y = h - 5 * dp;
-        c.drawText(riseText, 14 * dp, y, t);
-        t.setTextAlign(Paint.Align.RIGHT);
-        c.drawText(setText, w - 14 * dp, y, t);
+        if (riseText != null) {
+            c.drawText(riseText, 14 * dp, y, t);
+            t.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(setText, w - 14 * dp, y, t);
+        }
         if (tempText == null) return;
         t.setTextAlign(Paint.Align.CENTER);
         c.drawText(tempText, w / 2, y, t);

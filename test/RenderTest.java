@@ -92,7 +92,7 @@ public class RenderTest {
         assertNull(Weather.saved(c, System.currentTimeMillis() + 5 * 3600000L));
     }
 
-    @Test public void placedWidgetAndSetup() throws Exception {
+    @Test public void placedWidget() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         int id = org.robolectric.Shadows.shadowOf(m).createWidget(HorizonWidget.class, R.layout.widget);
@@ -105,13 +105,180 @@ public class RenderTest {
         assertTrue(Prefs.bright(c, false));
         assertEquals(1, c.getSystemService(android.app.job.JobScheduler.class).getAllPendingJobs().size());
         assertEquals(1, org.robolectric.Shadows.shadowOf(c.getSystemService(android.app.AlarmManager.class)).getScheduledAlarms().size());
-        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get();
-        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+    }
+
+    static void press(View v) { assertNotNull(v); assertTrue(v.performClick() || v instanceof Toggle); }
+
+    static <T extends View> T find(View in, Class<T> type, String starts) {
+        CharSequence d = in.getContentDescription(), t = in instanceof TextView ? ((TextView) in).getText() : null;
+        if (type.isInstance(in) && (d != null && d.toString().startsWith(starts) || t != null && t.toString().startsWith(starts))) return type.cast(in);
+        if (in instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) in).getChildCount(); i++) {
+            T got = find(((android.view.ViewGroup) in).getChildAt(i), type, starts);
+            if (got != null) return got;
+        }
+        return null;
+    }
+
+    static void settle() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            Preview.WORK.submit(new Runnable() { public void run() { } }).get();
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
+    }
+
+    static void shoot(SetupActivity a, String name) throws Exception {
         View v = a.getWindow().getDecorView();
-        v.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1700, View.MeasureSpec.EXACTLY));
-        v.layout(0, 0, 720, 1700);
-        Bitmap b = Bitmap.createBitmap(720, 1700, Bitmap.Config.ARGB_8888);
+        for (int k = 0; k < 2; k++) {
+            android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
+            v.measure(View.MeasureSpec.makeMeasureSpec(m.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(m.heightPixels, View.MeasureSpec.EXACTLY));
+            v.layout(0, 0, m.widthPixels, m.heightPixels);
+            settle();
+        }
+        Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
         v.draw(new android.graphics.Canvas(b));
-        try (OutputStream o = new FileOutputStream("/tmp/out/setup.png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        new File("/tmp/out").mkdirs();
+        try (OutputStream o = new FileOutputStream("/tmp/out/app_" + name + ".png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+    }
+
+    static void walk(String name, boolean scrolled) throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        Prefs.of(c).edit().putBoolean("labels", true).putInt("themeInner", 1).putBoolean("brightInner", false).commit();
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get();
+        for (int i = 0; i < 5; i++) {
+            a.pager.go(i, false);
+            shoot(a, name + i);
+            if (!scrolled) continue;
+            View scroll = a.pager.getChildAt(i).findViewWithTag("scroll");
+            for (int k = 1; k < 4 && scroll.canScrollVertically(1); k++) {
+                scroll.scrollBy(0, 1000);
+                shoot(a, name + i + "_" + k);
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w420dp-h1000dp-xhdpi") public void appLight() throws Exception { walk("light", true); }
+    @Test @Config(qualifiers = "w344dp-h840dp-night-xhdpi") public void appDark() throws Exception { walk("dark", false); }
+    @Test @Config(qualifiers = "w840dp-h960dp-night-xhdpi") public void appInner() throws Exception { walk("inner", false); }
+
+    static void drag(View v, float x0, float y0, float x1, float y1) {
+        long t = android.os.SystemClock.uptimeMillis();
+        v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, 0, x0, y0, 0));
+        for (int i = 1; i <= 10; i++) v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + i * 16, 2, x0 + (x1 - x0) * i / 10, y0 + (y1 - y0) * i / 10, 0));
+        v.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 176, 1, x1, y1, 0));
+    }
+
+    /** Swipes turn pages, a slider keeps its own drags, and what is set reaches the widget. */
+    @Test @Config(qualifiers = "w420dp-h1000dp-xhdpi") public void appWorks() throws Exception {
+        SharedPreferences p = Prefs.of(RuntimeEnvironment.getApplication());
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get();
+        shoot(a, "works");
+        assertEquals(0, a.pager.page());
+        drag(a.pager, 700, 1400, 200, 1420); settle(); shoot(a, "works");
+        assertEquals(1, a.pager.page());
+        drag(a.pager, 200, 1400, 700, 1420); settle(); shoot(a, "works");
+        assertEquals(0, a.pager.page());
+        drag(a.pager, 400, 1400, 420, 700); settle();
+        assertEquals(0, a.pager.page());
+        assertTrue(a.pager.getChildAt(0).findViewWithTag("scroll").getScrollY() > 200);
+        Slider day = find(a.pager.getChildAt(0), Slider.class, "Time of day");
+        int[] at = new int[2], me = new int[2];
+        day.getLocationInWindow(at); a.pager.getLocationInWindow(me);
+        float y = at[1] - me[1] + day.getHeight() / 2f;
+        drag(a.pager, at[0] + 20, y, at[0] + day.getWidth() * 0.75f, y); settle();
+        assertEquals(0, a.pager.page());
+        assertEquals(18 * 60, day.value(), 30);
+
+        press(find(a.pager.getChildAt(0), LinearLayout.class, "Pixel art"));
+        assertEquals(3, Prefs.theme(p, false));
+        press(find(a.pager.getChildAt(1), Toggle.class, "Stardate"));
+        assertTrue(Prefs.stardate(p, true));
+        View eggs = a.pager.getChildAt(2);
+        press(find(eggs, TextView.class, "At the same time, 3"));
+        press(find(eggs, TextView.class, "Each stays for, 6 hours"));
+        press(find(eggs, TextView.class, "How often there is one, Always"));
+        press(find(eggs, Toggle.class, "Mordor"));
+        press(find(eggs, View.class, "Try out The Eagles")); shoot(a, "works");
+        assertEquals("Trying out: The Eagles", find(eggs, TextView.class, "Trying out").getText().toString());
+        Scene s = HorizonWidget.scene(a, System.currentTimeMillis(), false);
+        assertEquals(3, s.eggCount); assertEquals(360, s.eggCycle); assertEquals(100, s.eggOften); assertTrue(s.eggsOff.contains(Eggs.MORDOR));
+        press(find(a.pager.getChildAt(3), TextView.class, "Temperature, \u00B0F"));
+        press(find(a.pager.getChildAt(3), TextView.class, "Clock, 24"));
+        assertEquals("23\u00B0F", Prefs.degrees(p, -5));
+        assertEquals("16:30", Prefs.clock(a, at(12, 28, 16, 30) + ZONE.getOffset(at(12, 28, 16, 30)) - TimeZone.getDefault().getOffset(at(12, 28, 16, 30))));
+        press(find(a.pager.getChildAt(3), TextView.class, "Nothing"));
+        assertNull(HorizonWidget.tap(a));
+        press(find(a.pager.getChildAt(3), TextView.class, "Refresh the weather")); // the first of two is the button
+        p.edit().putInt("tap", Prefs.TAP_REFRESH).commit();
+        assertTrue(org.robolectric.Shadows.shadowOf(HorizonWidget.tap(a)).isBroadcast());
+        p.edit().putInt("tap", Prefs.TAP_APP).putString("tapPackage", "gone.app").commit();
+        assertTrue(org.robolectric.Shadows.shadowOf(HorizonWidget.tap(a)).isActivity());
+        assertEquals("1.4", Notes.ALL[0][0]);
+        assertNotNull(find(a.pager.getChildAt(4), TextView.class, "Installed"));
+    }
+
+    static Scene egg(long t, boolean inner, int count, int cycle, int often, boolean shuffle) {
+        Scene s = new Scene();
+        s.now = t; s.lat = 51.51; s.lon = -0.13; s.zone = ZONE; s.inner = inner; s.eggs = true; s.eggCount = count; s.eggCycle = cycle; s.eggOften = often; s.eggShuffle = shuffle;
+        s.weather = wx(1, 20, 8, 270);
+        return s;
+    }
+
+    /** Every timing: never too many, none twice, none that is off, about as often as asked, and nothing changes within a turn. */
+    @Test public void turnsCover() throws Exception { turns(0); }
+    @Test public void turnsInner() throws Exception { turns(1); }
+
+    static void turns(int inner) throws Exception {
+        for (int count = 1; count <= 3; count++) for (int cycle : Prefs.CYCLES) for (int often : Prefs.OFTEN) for (int shuffle = 0; shuffle < 2; shuffle++) {
+            int shown = 0, turns = 120; Set<Integer> seen = new HashSet<Integer>();
+            int off = inner == 1 ? Eggs.STATION : Eggs.MORDOR;
+            for (int i = 0; i < turns; i++) {
+                Scene s = egg(at(6, 1, 0, 0) + i * cycle * 60000L, inner == 1, count, cycle, often, shuffle == 1);
+                s.eggsOff.add(off);
+                for (Eggs.Kind k : Eggs.KINDS) if (k.moment) s.eggsOff.add(k.id);
+                Bitmap b = Bitmap.createBitmap(40, 16, Bitmap.Config.ARGB_8888);
+                s.draw(new android.graphics.Canvas(b), 40, 16, 0.1f);
+                Set<Integer> now = new HashSet<Integer>();
+                for (int id : s.shown) { assertTrue(now.add(id)); assertNotEquals(off, id); }
+                assertTrue(now.size() <= count);
+                if (!now.isEmpty()) shown++;
+                seen.addAll(now);
+            }
+            String set = "inner " + inner + " count " + count + " cycle " + cycle + " often " + often + " shuffle " + shuffle + ": " + shown + " of " + turns + ", " + seen;
+            if (cycle == 60 && shuffle == 0) System.out.println(set);
+            assertTrue(set, Math.abs(shown * 100 / turns - often) <= 6);
+            assertTrue(set, seen.size() >= (cycle == 1440 ? 3 : 4)); // day-long turns are sampled at midnight, when one of them is not out
+        }
+    }
+
+    @Test public void everyEggDraws() throws Exception {
+        for (Eggs.Kind k : Eggs.KINDS) for (int th = 0; th < 4; th++) { // each one draws something by itself, in every theme
+            int[] sums = new int[2];
+            for (int with = 0; with < 2; with++) {
+                Scene s = Scene.theme(th);
+                s.now = at(12, 28, 13, 30); s.lat = 51.51; s.lon = -0.13; s.zone = ZONE; s.inner = k.inner; s.darkInk = !k.inner; s.only = with == 1 ? k.id : 0;
+                Bitmap b = HorizonWidget.picture(s, 420, 160, 2);
+                int[] px = new int[b.getWidth() * b.getHeight()];
+                b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+                sums[with] = Arrays.hashCode(px);
+            }
+            assertNotEquals(k.name + " in theme " + th, sums[0], sums[1]);
+        }
+    }
+
+    /** The new looks, at the phone's sizes. */
+    @Test public void looks() throws Exception {
+        for (int th = 0; th < 4; th++) for (int k = 0; k < 6; k++) for (int in = 0; in < 2; in++) {
+            Scene s = Scene.theme(th);
+            boolean inner = in == 1;
+            s.now = at(12, 28, 10, 20); s.lat = 51.51; s.lon = -0.13; s.zone = ZONE; s.inner = inner; s.darkInk = !inner; s.weather = later(at(12, 28, 10, 0)); s.eggs = true; s.eggOften = 100;
+            if (k == 0) s.eggCount = 3;
+            if (k == 1) { s.eggSize = 2; s.eggClear = 1; s.eggCount = 2; }
+            if (k == 2) { s.eggClear = 0.2f; s.eggSize = 0.6f; }
+            if (k == 3) { s.clouds = 0; s.showArc = false; s.tempText = "57\u00B0F"; }
+            if (k == 4) { s.thick = 2; s.clouds = 1.6f; s.riseText = "7:51 AM"; s.setText = "4:46 PM"; }
+            if (k == 5) { s.thick = 0.6f; s.clouds = 0.4f; s.showForecast = false; }
+            Bitmap b = HorizonWidget.picture(s, inner ? 760 : 420, inner ? 108 : 245, 1.9f);
+            try (OutputStream o = new FileOutputStream("/tmp/out/" + th + (inner ? "I_" : "C_") + "look" + k + ".png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        }
     }
 }

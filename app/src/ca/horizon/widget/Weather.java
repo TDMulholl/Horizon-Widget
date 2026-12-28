@@ -24,10 +24,10 @@ final class Weather {
 
     static final int NOTHING = 0, RAIN = 1, SNOW = 2, STORM = 3;
 
-    /** What is expected to fall in the forecast hour i, or nothing if it is unlikely. */
-    int falling(int i) {
+    /** What is expected to fall in the forecast hour i, or nothing if its chance is under the given percentage. */
+    int falling(int i, int chance) {
         int k = codes[i];
-        if (chances[i] < 30) return NOTHING;
+        if (chances[i] < chance) return NOTHING;
         return k >= 95 ? STORM : k >= 71 && k <= 77 || k == 85 || k == 86 ? SNOW : k >= 51 ? RAIN : NOTHING;
     }
 

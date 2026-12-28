@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4: A new app
+
+- Rebuilt app with pages you can swipe between, in the colours of your phone and in light or dark.
+- Live preview pinned to the top, with a slider for the time of day and sample weather.
+- Themes are picked from small live pictures.
+- Easter eggs, for each screen: how many at once, how often, how long each stays, fixed or shuffled order, size and visibility, and a switch for each one.
+- Separate switches for temperature, sunrise and sunset times, and stardate.
+- Forecast marks can be turned off or set to a different rain chance.
+- Cloud amount, line thickness and an optional arc.
+- Choose what a tap on the widget does.
+- °C or °F, and a 12 or 24 hour clock.
+- These patch notes.
+
 ## 1.3: Subtler Easter eggs
 
 - Every Easter egg redrawn small and distant, with finer detail.

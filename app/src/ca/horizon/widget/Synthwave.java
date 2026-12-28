@@ -28,7 +28,7 @@ class Synthwave extends Scene {
         fill.setShader(down(base, h, pal.neonFloor, pal.neonFloorDeep));
         c.drawRect(0, base, w, h, fill);
         fill.setShader(null);
-        line.setStrokeWidth(1.1f * dp);
+        line.setStrokeWidth(1.1f * thick * dp);
         float deep = h - base;
         line.setColor(alpha(pal.neonWarm, 0.62f));
         for (int i = 1; i <= 5; i++) {
@@ -40,7 +40,7 @@ class Synthwave extends Scene {
         for (int i = -n; i <= n; i++) c.drawLine(w / 2 + i * gap * 0.62f, base, w / 2 + i * gap * 1.5f, h, line);
         c.restore();
         line.setColor(pal.neonCool);
-        line.setStrokeWidth(2 * dp);
+        line.setStrokeWidth(2 * thick * dp);
         line.setShadowLayer(5 * dp, 0, 0, alpha(pal.neonCool, 0.9f));
         c.drawLine(dp, base, w - dp, base, line);
         line.clearShadowLayer();
@@ -59,7 +59,7 @@ class Synthwave extends Scene {
             fill.setColor(pal.neonFloorDeep);
             c.drawPath(p, fill);
             line.setColor(mix(pal.neonWarm, pal.neonCool, 0.4f));
-            line.setStrokeWidth(1.3f * dp);
+            line.setStrokeWidth(1.3f * thick * dp);
             c.drawPath(p, line);
         }
     }
@@ -94,7 +94,7 @@ class Synthwave extends Scene {
         c.drawPath(lit, fill);
         fill.setShader(null);
         line.setColor(mix(pal.neonWarm, pal.neonCool, 0.5f));
-        line.setStrokeWidth(1.2f * dp);
+        line.setStrokeWidth(1.2f * thick * dp);
         c.drawCircle(x, y, r * 1.08f, line);
     }
 
@@ -106,7 +106,7 @@ class Synthwave extends Scene {
         c.drawPath(p, fill);
         fill.setShader(null);
         line.setShader(down(k.top, k.bottom, pal.neonWarm, storm ? mix(pal.neonWarm, pal.neonCloud, 0.5f) : pal.neonCool));
-        line.setStrokeWidth(1.4f * dp);
+        line.setStrokeWidth(1.4f * thick * dp);
         c.drawPath(p, line);
         line.setShader(null);
     }

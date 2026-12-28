@@ -29,8 +29,24 @@ class Pixel extends Scene {
 
     @Override float below(boolean labels) { return labels ? Math.max(11, h * 0.17f) : Math.max(6, h * 0.15f); }
 
+    private int[] behind; // the cells as they were before an Easter egg
+
     private void dot(int x, int y, int color) {
         if (x >= 0 && y >= 0 && x < wide && y < high) cells[y * wide + x] = color;
+    }
+
+    @Override void eggBegins() { behind = cells.clone(); }
+
+    @Override void eggEnds() {
+        float see = Math.min(1, eggClear / 0.75f);
+        if (see < 1) for (int i = 0; i < cells.length; i++) if (cells[i] != behind[i]) cells[i] = over(cells[i], behind[i], see);
+        behind = null;
+    }
+
+    /** One cell laid over another, let through by this much. */
+    private static int over(int top, int under, float see) {
+        float a = (top >>> 24) / 255f * see, b = (under >>> 24) / 255f * (1 - a), all = a + b;
+        return all <= 0 ? 0 : alpha(mix(under, top, a / all), all);
     }
 
     private void above(int x, int y, int color) { if (y < base) dot(x, y, color); }
@@ -44,7 +60,8 @@ class Pixel extends Scene {
         for (int i = 0; i <= n; i++) {
             double p = i / (double) n;
             double alt = Sky.at(body, pass.rise + (long) ((pass.set - pass.rise) * p), lat, lon)[0];
-            above(Math.round(x(p)), Math.round(y(alt, pass.peak)), alpha(ink, p < here ? 0.95f : 0.45f));
+            int px = Math.round(x(p)), py = Math.round(y(alt, pass.peak)), size = thick >= 1.4f ? 2 : 1;
+            for (int k = 0; k < size * size; k++) above(px + k % size, py + k / size, alpha(ink, p < here ? 0.95f : 0.45f));
         }
     }
 
@@ -182,9 +199,10 @@ class Pixel extends Scene {
     }
 
     @Override boolean sprite(String[] rows, float x, float y) {
-        int left = Math.round(x) - rows[0].length() / 2, top = Math.round(y) - rows.length;
-        for (int j = 0; j < rows.length; j++) for (int i = 0; i < rows[j].length(); i++) {
-            int color = letter(rows[j].charAt(i));
+        int k = eggSize >= 1.5f ? 2 : 1; // cells only grow in whole steps
+        int left = Math.round(x) - rows[0].length() * k / 2, top = Math.round(y) - rows.length * k;
+        for (int j = 0; j < rows.length * k; j++) for (int i = 0; i < rows[0].length() * k; i++) {
+            int color = letter(rows[j / k].charAt(i / k));
             if (color != 0) dot(left + i, top + j, color);
         }
         return true;
@@ -266,17 +284,22 @@ class Pixel extends Scene {
     @Override void ground() {
         boolean white = weather != null && weather.snow();
         int dark = dim(white ? pal.landDeep : pal.landDark), rim = dim(white ? 0xFFFFFFFF : pal.landRim), mid = dim(white ? mix(pal.snowLight, pal.cloudUnder, 0.22f) : pal.land), deep = dim(white ? mix(pal.snowLight, pal.cloudUnder, 0.55f) : pal.landDeep);
-        if (!inner) for (int from = 0; from < wide; from += 120) for (int at : new int[] {14, 21, 74}) if (from + at < standsFrom - 4 || from + at > standsTo + 4) pine(from + at, white);
+        if (!inner) for (int from = 0; from < wide; from += 120) for (int at : new int[] {14, 21, 74}) if (open(from + at)) pine(from + at, white);
         for (int x = 0; x < wide; x++) {
             int top = Math.round(hill(x, 0, hillSize())), side = Math.min(x, wide - 1 - x);
             for (int y = top; y < high; y++) {
                 int d = y - top;
                 if (side < 6 && ((x + y) & 1) == 0 || side < 2) continue; // dithered ends
                 if (y == high - 1 && (x & 1) == 0) continue;
-                int color = d == 0 ? dark : d == 1 ? rim : d <= 3 ? (d == 3 && x % 5 < 2 ? deep : mid) : (d < 6 && ((x + y) & 1) == 0 ? mid : deep);
+                int color = d < (thick >= 1.4f ? 2 : 1) ? dark : d == 1 ? rim : d <= 3 ? (d == 3 && x % 5 < 2 ? deep : mid) : (d < 6 && ((x + y) & 1) == 0 ? mid : deep);
                 dot(x, y, color);
             }
         }
+    }
+
+    private boolean open(int x) {
+        for (float[] b : busy) if (Math.abs(x - b[0]) < b[2] + 4 && b[1] + b[3] > base - 6) return false;
+        return true;
     }
 
     private void pine(int x, boolean white) {
@@ -314,9 +337,10 @@ class Pixel extends Scene {
     }
 
     @Override void labels() {
-        String rise = plain(riseText), set = plain(setText);
-        write(rise, 7);
-        write(set, wide - 6 - set.length() * 4);
+        if (riseText != null) {
+            write(plain(riseText), 7);
+            write(plain(setText), wide - 6 - plain(setText).length() * 4);
+        }
         if (tempText != null) write(plain(tempText), (wide - plain(tempText).length() * 4) / 2);
     }
 }

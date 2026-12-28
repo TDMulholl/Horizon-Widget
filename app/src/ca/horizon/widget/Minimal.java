@@ -17,7 +17,7 @@ class Minimal extends Scene {
     @Override float hill(float px, float phase, float size) { return base; }
 
     private void pen(float width, float strength) {
-        line.setStrokeWidth(width * dp);
+        line.setStrokeWidth(width * thick * dp);
         line.setColor(alpha(ink, strength));
     }
 

@@ -2,11 +2,13 @@ package ca.horizon.widget;
 
 import android.graphics.Path;
 import android.graphics.RectF;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 
-/** Middle-earth on the cover screen, Starfleet on the inner one: small, far off, and one at a time. The clock, the sky and the date choose which. */
+/** Middle-earth on the cover screen, Starfleet on the inner one: small and far off. The settings, the clock, the sky and the date choose which. */
 final class Eggs {
     private static final int FIRE = 0xFFFF8A2B, EMBER = 0xFFE2471C, LAMP = 0xFFFFC65C, BLUE = 0xFF6CC8FF, RED = 0xFFFF4D6D, BORG = 0xFF56E07A;
 
@@ -28,42 +30,148 @@ final class Eggs {
     static final int NONE = 0, WALKERS = 1, MORDOR = 2, HOBBIT_HOLE = 3, EAGLES = 4, NAZGUL = 5, RIDER = 6, RING = 7, BEACONS = 8, EVENSTAR = 9, FIREWORKS = 10, DOOM = 11;
     static final int STATION = 21, WORMHOLE = 22, GALAXY = 23, INTREPID = 24, DEFIANT = 25, LANDED = 26, CUBE = 27, INSIGNIA = 28, LIGHTS = 29, WARP = 30;
 
-    // By the hour. The empty hours are meant: what is always there stops being a find.
-    private static final int[] COVER = {HOBBIT_HOLE, NONE, MORDOR, NONE, WALKERS, NONE, HOBBIT_HOLE, WALKERS, NONE, WALKERS, EAGLES, NONE, WALKERS, MORDOR, NONE, EAGLES, WALKERS, NONE, EVENSTAR, HOBBIT_HOLE, NONE, WALKERS, MORDOR, NONE};
-    private static final int[] INNER = {STATION, NONE, DEFIANT, NONE, INSIGNIA, INTREPID, NONE, GALAXY, NONE, STATION, GALAXY, NONE, LANDED, NONE, INTREPID, NONE, LIGHTS, GALAXY, NONE, STATION, INSIGNIA, DEFIANT, NONE, INTREPID};
+    /** One that can be switched on and off: its number, its name and when it shows. */
+    static final class Kind {
+        final int id;
+        final boolean inner, moment; // a moment has its own time; the others take turns
+        final String name, when;
 
-    static int pick(Scene s) {
-        if (!s.eggs) return NONE;
+        Kind(int id, boolean inner, boolean moment, String name, String when) {
+            this.id = id;
+            this.inner = inner;
+            this.moment = moment;
+            this.name = name;
+            this.when = when;
+        }
+    }
+
+    static final Kind[] KINDS = {
+            new Kind(HOBBIT_HOLE, false, false, "Hobbit hole", "Lit windows after dark"),
+            new Kind(MORDOR, false, false, "Mordor", "Barad-d\u00FBr and Mount Doom, far to the east"),
+            new Kind(WALKERS, false, false, "The road to Mordor", "Four hobbits, then the Fellowship, then Frodo, Sam and Gollum as the day goes on"),
+            new Kind(EAGLES, false, false, "The Eagles", "By day, in a mostly clear sky"),
+            new Kind(EVENSTAR, false, false, "The star of E\u00E4rendil", "After dark, in a mostly clear sky"),
+            new Kind(RIDER, false, true, "Gandalf at first light", "Just after sunrise"),
+            new Kind(RING, false, true, "The One Ring", "Around the sun at its highest"),
+            new Kind(BEACONS, false, true, "The beacons of Gondor", "At dusk, one after another"),
+            new Kind(NAZGUL, false, true, "Nazg\u00FBl", "During thunderstorms"),
+            new Kind(FIREWORKS, false, true, "Bilbo\u2019s birthday", "Fireworks on the night of September 22"),
+            new Kind(DOOM, false, true, "The fall of Sauron", "All day on March 25"),
+            new Kind(STATION, true, false, "Deep Space Nine", "Low over the horizon"),
+            new Kind(GALAXY, true, false, "Enterprise-D", "Crosses the sky during its turn"),
+            new Kind(INTREPID, true, false, "Voyager", "Crosses the sky during its turn"),
+            new Kind(DEFIANT, true, false, "Defiant", "Crosses the sky during its turn"),
+            new Kind(LANDED, true, false, "Voyager, landed", "Down on the horizon"),
+            new Kind(INSIGNIA, true, false, "Combadge constellation", "After dark, in a mostly clear sky"),
+            new Kind(WORMHOLE, true, true, "The wormhole", "Opens beside Deep Space Nine as its turn begins"),
+            new Kind(LIGHTS, true, true, "Four lights", "From 4:00 to 4:15 PM"),
+            new Kind(CUBE, true, true, "Borg cube", "During thunderstorms"),
+            new Kind(WARP, true, true, "First Contact Day", "The Enterprise at warp on April 5")};
+
+    private boolean on(int id) { return !s.eggsOff.contains(id); }
+
+    /** What shows now: first the moments that belong to this time, sky or date, then those whose turn it is, up to the number set. */
+    static int[] pick(Scene s) {
+        if (s.only != NONE) return new int[] {s.only};
         Eggs e = new Eggs(s);
+        List<Integer> show = new ArrayList<Integer>();
+        e.moments(show);
+        e.turns(show);
+        int[] all = new int[Math.min(show.size(), s.eggCount)];
+        for (int i = 0; i < all.length; i++) all[i] = show.get(i);
+        return all;
+    }
+
+    private void moments(List<Integer> show) {
         boolean storm = s.weather != null && s.weather.thunder();
-        int hour = (int) e.hours;
-        float quarter = e.hours - hour;
         if (s.inner) {
-            if (storm) return CUBE; // resistance is futile
-            if (e.date == 405) return WARP; // First Contact Day
-            int now = INNER[hour];
-            if (now == STATION && quarter < 0.25f) return WORMHOLE;
-            if (now == LIGHTS && quarter >= 0.25f) return NONE; // there are four, for a quarter of an hour
-            return now == INSIGNIA && (s.dayTime || s.cover > 60) ? NONE : now;
+            if (storm && on(CUBE)) show.add(CUBE); // resistance is futile
+            if (date == 405 && on(WARP)) show.add(WARP);
+            if (hours >= 16 && hours < 16.25f && on(LIGHTS)) show.add(LIGHTS); // there are four
+            return;
         }
-        if (e.date == 325) return DOOM; // the Ring is destroyed
-        if (e.date == 922 && !s.dayTime) return FIREWORKS; // Bilbo's birthday
-        if (storm) return NAZGUL;
+        if (date == 325 && on(DOOM)) show.add(DOOM); // the Ring is destroyed
+        if (date == 922 && !s.dayTime && on(FIREWORKS)) show.add(FIREWORKS);
+        if (storm && on(NAZGUL)) show.add(NAZGUL);
         if (s.dayTime && s.pass != null) {
-            if (Math.abs(s.now - (s.pass.rise + s.pass.set) / 2) < 8 * 60000L) return RING; // the sun at its highest
-            if (s.pass.progress(s.now) < 0.08) return RIDER; // "Look to my coming at first light"
+            if (Math.abs(s.now - (s.pass.rise + s.pass.set) / 2) < 8 * 60000L && on(RING)) show.add(RING);
+            if (s.pass.progress(s.now) < 0.08 && on(RIDER)) show.add(RIDER); // "Look to my coming at first light"
         }
-        if (!s.dayTime && s.light > 0 && hour >= 12) return BEACONS; // lit one by one as the light goes
-        int now = COVER[hour];
-        if (now == EAGLES && (!s.dayTime || s.cover > 60)) return WALKERS;
-        return now == EVENSTAR && (s.dayTime || s.cover > 60) ? NONE : now;
+        if (!s.dayTime && s.light > 0 && hours >= 12 && on(BEACONS)) show.add(BEACONS); // lit one by one as the light goes
+    }
+
+    // Time is cut into turns of the length set, counted from local midnight on January 1, 1970.
+    private long localMinutes(long t) { return (t + s.zone.getOffset(t)) / 60000L; }
+    private long turn() { return localMinutes(s.now) / s.eggCycle; }
+    private float turnPart() { return (localMinutes(s.now) % s.eggCycle) / (float) s.eggCycle; }
+
+    /** Every turn belongs to someone; how often sets the share of turns that show it. The golden ratio spreads those evenly, at other hours each day. */
+    private void turns(List<Integer> show) {
+        long turn = turn();
+        double spread = turn * 0.6180339887498949;
+        if ((spread - Math.floor(spread)) * 100 >= s.eggOften) return;
+        // Day or night is taken from the start of the turn, so that nothing changes in the middle of it.
+        boolean night = !Sky.isUp(Sky.SUN, s.now - (long) (turnPart() * s.eggCycle * 60000L), s.lat, s.lon);
+        List<Integer> pool = new ArrayList<Integer>();
+        for (Kind k : KINDS) {
+            if (k.inner != s.inner || k.moment || !on(k.id)) continue;
+            if (s.eggCycle < 1440 && (k.id == EAGLES && night || (k.id == EVENSTAR || k.id == INSIGNIA) && !night)) continue;
+            pool.add(k.id);
+        }
+        int n = pool.size(), placed = 0;
+        if (n == 0) return;
+        // With turns shorter than a day the order also moves on by the day, or the same hour would always bring the same one.
+        long perDay = 1440 / s.eggCycle, move = 0;
+        while (perDay > 1 && move < 3 && (perDay + move) * s.eggCount % n == 0) move++;
+        long start = turn + localMinutes(s.now) / 1440 * move;
+        for (int i = 0; i < n * 2 && placed < s.eggCount; i++) {
+            long at = start * s.eggCount + i;
+            int id = pool.get(s.eggShuffle ? shuffled(at / n, n)[(int) (at % n)] : (int) (at % n));
+            if (show.contains(id) || !fits(id, show)) continue;
+            show.add(id);
+            placed++;
+        }
+    }
+
+    /** A new order for every round, that does not begin with what ended the round before. */
+    private static int[] shuffled(long round, int n) {
+        int[] order = order(round, n);
+        if (n > 2 && order[0] == order(round - 1, n)[n - 1]) {
+            int first = order[0];
+            order[0] = order[1];
+            order[1] = first;
+        }
+        return order;
+    }
+
+    private static int[] order(long round, int n) {
+        java.util.Random rnd = new java.util.Random(round * 7919 + 17);
+        int[] order = new int[n];
+        for (int i = 0; i < n; i++) order[i] = i;
+        for (int i = n - 1; i > 0; i--) {
+            int j = rnd.nextInt(i + 1), was = order[i];
+            order[i] = order[j];
+            order[j] = was;
+        }
+        return order;
+    }
+
+    /** Not in this light, or not beside what is already there. */
+    private boolean fits(int id, List<Integer> show) {
+        if (id == EAGLES) return s.dayTime && s.cover <= 60;
+        if (id == EVENSTAR || id == INSIGNIA) return !s.dayTime && s.cover <= 60;
+        if (id == MORDOR) return !show.contains(DOOM) && !show.contains(BEACONS);
+        if (id == GALAXY) return !show.contains(WARP);
+        if (id == LANDED) return !show.contains(INTREPID); // there is one Voyager
+        return id != INTREPID || !show.contains(LANDED);
     }
 
     /** What flies or shines: drawn before the horizon. */
-    static void sky(Scene s, float bx, float by) {
+    static void sky(Scene s, int egg) {
+        s.eggBegins();
         Eggs e = new Eggs(s);
         float base = s.base, u = e.man() / 10;
-        switch (pick(s)) {
+        switch (egg) {
             case EAGLES: {
                 float x = e.inSky(0.68f, base * 0.44f, 25 * u, 9 * u), y = base * 0.46f;
                 x -= 7 * u;
@@ -73,32 +181,36 @@ final class Eggs {
                 break;
             }
             case NAZGUL: e.nazgul(e.inSky(0.50f, base * 0.60f, 17 * u, 10 * u), base * 0.60f, u * 1.15f); break;
-            case RING: e.ring(bx, by); break;
+            case RING: if (s.bodyUp) e.ring(s.sunX, s.sunY); break;
             case EVENSTAR: e.star(e.inSky(0.80f, base * 0.42f, 4 * u, 4 * u), base * 0.42f, u * 2.2f); break;
-            case FIREWORKS:
-                e.burst(s.w * 0.72f, base * 0.44f, u * 7, LAMP);
-                e.burst(s.w * 0.62f, base * 0.56f, u * 4.6f, EMBER);
-                e.burst(s.w * 0.82f, base * 0.60f, u * 5, 0xFF7FBF6A);
+            case FIREWORKS: {
+                float x = e.inSky(0.72f, base * 0.52f, s.w * 0.12f, u * 12);
+                e.burst(x, base * 0.44f, u * 7, LAMP);
+                e.burst(x - s.w * 0.10f, base * 0.56f, u * 4.6f, EMBER);
+                e.burst(x + s.w * 0.10f, base * 0.60f, u * 5, 0xFF7FBF6A);
                 break;
+            }
             case WORMHOLE: e.station(true); break;
-            case STATION: e.station(false); break;
-            case GALAXY: case INTREPID: case DEFIANT: case WARP: e.ship(pick(s)); break;
+            case STATION: e.station(e.on(WORMHOLE) && s.only == NONE && e.turnPart() * s.eggCycle < Math.max(5, Math.min(15, s.eggCycle / 4f))); break;
+            case GALAXY: case INTREPID: case DEFIANT: case WARP: e.ship(egg); break;
             case CUBE: e.cube(); break;
-            case INSIGNIA: e.insignia(e.inSky(0.42f, base * 0.30f, 14 * s.dp, 14 * s.dp), base * 0.30f, base * 0.24f); break;
+            case INSIGNIA: e.insignia(e.inSky(0.42f, base * 0.30f, 14 * s.dp * s.eggSize, 14 * s.dp * s.eggSize), base * 0.30f, base * 0.24f * s.eggSize); break;
             case LIGHTS: {
-                float mid = e.inSky(0.60f, base * 0.62f, 18 * s.dp, 3 * s.dp);
-                for (int i = 0; i < 4; i++) s.lamp(mid + (i - 1.5f) * 9 * s.dp, base * 0.62f, 1.1f * s.dp, 0xFFFFF3D0);
+                float gap = 9 * s.dp * s.eggSize, mid = e.inSky(0.60f, base * 0.62f, 2 * gap, 3 * s.dp);
+                for (int i = 0; i < 4; i++) s.lamp(mid + (i - 1.5f) * gap, base * 0.62f, 1.1f * s.dp * s.eggSize, 0xFFFFF3D0);
                 break;
             }
             default:
         }
+        s.eggEnds();
     }
 
     /** What stands on the ground: drawn just before the horizon line. */
-    static void land(Scene s) {
+    static void land(Scene s, int egg) {
+        s.eggBegins();
         Eggs e = new Eggs(s);
         float u = e.man() / 10;
-        switch (pick(s)) {
+        switch (egg) {
             case WALKERS: e.walkers(u); break;
             case RIDER: e.rider(e.onGround(0.34f, 14 * u, 9 * u), u); break;
             case MORDOR: e.mordor(u, false); break;
@@ -108,37 +220,40 @@ final class Eggs {
             case LANDED: e.landed(); break;
             default:
         }
+        s.eggEnds();
     }
 
     /** The free place nearest to x: clear of the sun or moon, of its cloud and of the forecast marks. */
     private float free(float x, float y, float wide, float high, float side) {
         float left = Math.max(side, s.w * 0.03f) + wide, right = s.w - left, step = 2 * s.dp;
+        if (left > right) left = right = s.w / 2;
         x = Math.max(left, Math.min(right, x));
         for (int i = 0; i * step < s.w; i++) for (int way = 1; way >= -1; way -= 2) {
             float at = x + way * i * step;
-            if (at >= left && at <= right && !taken(at, y, wide, high)) return at;
+            if (at >= left && at <= right && !taken(at, y, wide, high)) return keep(at, y, wide, high);
         }
+        return keep(x, y, wide, high);
+    }
+
+    private float keep(float x, float y, float wide, float high) {
+        s.busy.add(new float[] {x, y, wide, high});
         return x;
     }
 
     private boolean taken(float x, float y, float wide, float high) {
         if (s.bodyUp && x + wide > s.sunX - s.r * 1.5f && x - wide < s.sunX + s.r * (s.cover > 30 ? 2.6f : 1.5f) && Math.abs(y - s.sunY) < high + s.r * 1.4f) return true;
+        for (float[] b : s.busy) if (Math.abs(x - b[0]) < wide + b[2] + 4 * s.dp && Math.abs(y - b[1]) < high + b[3]) return true;
         for (float[] m : s.marks) if (Math.abs(x - m[0]) < wide + 6 * s.dp && Math.abs(y - m[1]) < high + 6 * s.dp) return true;
         return false;
     }
 
     private float inSky(float share, float y, float wide, float high) { return free(s.w * share, y, wide, high, 0); }
 
-    /** For what stands on the ground: also clear of the theme's own mountains, and trees keep away from it. */
-    private float onGround(float share, float wide, float high) {
-        float x = free(s.w * share, s.base - high, wide, high, s.w * s.scenery());
-        s.standsFrom = x - wide;
-        s.standsTo = x + wide;
-        return x;
-    }
+    /** For what stands on the ground: also clear of the theme's own mountains. */
+    private float onGround(float share, float wide, float high) { return free(s.w * share, s.base - high, wide, high, s.w * s.scenery()); }
 
     /** Distance: everything drawn until end() is let through by this much. */
-    private int haze(float strength) { return s.canvas().saveLayerAlpha(0, 0, s.w, s.h, Math.round(255 * strength)); }
+    private int haze(float strength) { return s.canvas().saveLayerAlpha(0, 0, s.w, s.h, Math.round(255 * Math.min(1, strength + (1 - strength) * Math.max(0, s.eggClear - 0.75f) * 4))); }
 
     private void end(int layer) { s.canvas().restoreToCount(layer); }
 
@@ -155,7 +270,7 @@ final class Eggs {
     private float ground(float x) { return s.hill(x, 0, s.hillSize()) + 0.6f * s.dp; }
 
     /** The height of a man, in canvas units. */
-    private float man() { return Math.min(s.base * 0.14f, Math.max(8 * s.dp, Math.min(10.5f * s.dp, s.base * 0.052f))); }
+    private float man() { return s.eggSize * Math.min(s.base * 0.14f, Math.max(8 * s.dp, Math.min(10.5f * s.dp, s.base * 0.052f))); }
 
     private void ring(float x, float y) {
         Path p = new Path();
@@ -263,9 +378,9 @@ final class Eggs {
     }
 
     private void beacons(float u) {
-        float x = s.w * 0.50f, y = ground(x), wide = 120 * u;
+        float wide = 120 * u, x = onGround(0.50f, wide / 2, 9 * u), y = ground(x);
         ridge(x, y, wide, 9 * u, SAWS, s.farColor(), 0.42f);
-        int lit = Math.min(4, 1 + (int) ((0.42f - s.light) / 0.42f * 4));
+        int lit = s.only != NONE ? 4 : Math.min(4, 1 + (int) ((0.42f - s.light) / 0.42f * 4));
         int[] peaks = {15, 11, 7, 3}; // toward the east, as they were lit from Gondor
         for (int i = 0; i < lit; i++) {
             float in = Math.min(1, Math.min(peaks[i] + 0.6f, SAWS.length - peaks[i] - 0.4f) / 3);
@@ -277,7 +392,7 @@ final class Eggs {
 
     /** The road from the Shire to Mordor takes a day, seen in glimpses: four hobbits, then nine, then Frodo, Sam and Gollum. */
     private void walkers(float u) {
-        float road = hours / 24, step = s instanceof Pixel ? 5 : 5.6f * u;
+        float road = hours / 24, step = s instanceof Pixel ? (s.eggSize >= 1.5f ? 10 : 5) : 5.6f * u;
         String who = road < 0.25f ? "fhhh" : road < 0.62f ? "gahlfhbhd" : "fh..c"; // Gandalf, Aragorn, Legolas, Boromir, Gimli; c is following
         float half = step * who.length() / 2, x = onGround(0.80f - 0.44f * road, half, 6 * u) - half + step / 2;
         for (int i = 0; i < who.length(); i++) if (who.charAt(i) != '.') walker(x + i * step, u, who.charAt(i));
@@ -327,9 +442,9 @@ final class Eggs {
     private static final String[] P_STATION = {"...o.....o...", "..h.......h..", ".h....h....h.", ".h...hHh...h.", "h....hHh....h", "h...hHHHh...h", "HhHhHHoHHhHhH", "h...hHHHh...h", "h....hHh....h", ".h...hHh...h.", ".h....h....h.", "..h.......h..", "...o.....o..."};
     private static final String[] P_WORMHOLE = {"..bvb..", ".b...v.", "v.bWb.b", ".v...b.", "..bvb.."};
 
-    /** Deep Space Nine, low over the horizon; for the first quarter of its hour the wormhole is open beside it. */
+    /** Deep Space Nine, low over the horizon; as its turn begins the wormhole is open beside it. */
     private void station(boolean open) {
-        float size = Math.max(19 * s.dp, Math.min(28 * s.dp, s.base * 0.26f)), u = size / 100;
+        float size = s.eggSize * Math.max(19 * s.dp, Math.min(28 * s.dp, s.base * 0.26f)), u = size / 100;
         float y = Math.min(s.base * 0.72f, s.base - size * 0.66f), reach = size * (open ? 1.2f : 0.56f), x = inSky(open ? 0.17f : 0.13f, y, reach, size * 0.5f) - (open ? size * 0.64f : 0), hole = x + size * 1.35f;
         if (s.sprite(P_STATION, x, y + 6)) {
             if (open) s.sprite(P_WORMHOLE, x + 14, y + 2);
@@ -394,11 +509,11 @@ final class Eggs {
     private static final String[] P_INTREPID = {".....HHH...rbbbbb", "..HHHHHHHHhhhhhh.", "hhhhhhhhhhhhhh...", ".....bhhhhhhhhh..", ".......hhhhhh...."};
     private static final String[] P_DEFIANT = {"....HHHHHH...", ".HHHHHHHHHHH.", "hhhhrhhhhhhhb", "..hhhhhhhhhh."};
 
-    private float shipSize() { return Math.max(22 * s.dp, Math.min(38 * s.dp, s.base * 0.32f)); }
+    private float shipSize() { return s.eggSize * Math.max(22 * s.dp, Math.min(38 * s.dp, s.base * 0.32f)); }
 
-    /** A ship crosses the view from right to left in its hour. */
+    /** A ship crosses the view from right to left in its turn. */
     private void ship(int kind) {
-        float size = shipSize(), y = s.base * 0.66f, x = s.w * (0.90f - 0.76f * (hours % 1));
+        float size = shipSize(), y = s.base * 0.66f, x = s.w * (0.90f - 0.76f * turnPart());
         x = free(x, y, size * 0.54f, size * 0.16f, 0);
         if (kind == WARP) {
             for (int i = 1; i <= 8; i++) s.trace(at("M0 0 L1 0", x + size * 0.42f, y + size * 0.02f, s.w * 0.022f * i, 1), 0x306CC8FF, 0.7f * s.dp); // a streak that thins out behind
@@ -443,7 +558,7 @@ final class Eggs {
     private static final String[] P_CUBE = {"....k....", "..kkgkk..", "kkgkkkgkk", "kgkkkkkgk", "kkgkgkgkk", "kgkkgkkgk", "kkgkgkgkk", "..kkgkk..", "....k...."};
 
     private void cube() {
-        float size = Math.max(18 * s.dp, Math.min(28 * s.dp, s.base * 0.24f)), u = size / 22, y = s.base * 0.68f, x = inSky(0.50f, y, size * 0.5f, size * 0.5f);
+        float size = s.eggSize * Math.max(18 * s.dp, Math.min(28 * s.dp, s.base * 0.24f)), u = size / 22, y = s.base * 0.68f, x = inSky(0.50f, y, size * 0.5f, size * 0.5f);
         if (s.sprite(P_CUBE, x, y + 4)) return;
         int layer = haze(0.85f);
         int[] tone = {0xFF31423C, 0xFF1C2824, 0xFF121B18};
@@ -463,7 +578,7 @@ final class Eggs {
         float u = Math.min(size, 26 * s.dp) / 2;
         s.trace(at("M0 -1 Q-0.42 -0.1 -0.62 0.95 Q-0.1 0.2 0.62 0.72 Q0.42 -0.2 0 -1", x, y, u, u), 0x4095ADB9, 0.4f * s.dp);
         float[][] at = {{0, -1}, {-0.62f, 0.95f}, {-0.01f, 0.50f}, {0.62f, 0.72f}, {-0.36f, 0}, {0.37f, -0.13f}};
-        for (float[] q : at) glint(x + q[0] * u, y + q[1] * u, 0.65f, 0xFFD3E6EC);
+        for (float[] q : at) if (s instanceof Pixel) s.lamp(x + q[0] * u, y + q[1] * u, 1, 0xFFD3E6EC); else glint(x + q[0] * u, y + q[1] * u, 0.65f, 0xFFD3E6EC);
     }
 
     // ---- Paths
