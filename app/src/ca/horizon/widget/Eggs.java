@@ -74,11 +74,47 @@ final class Eggs {
     static int[] pick(Scene s) {
         if (s.only != NONE) return new int[] {s.only};
         Eggs e = new Eggs(s);
-        List<Integer> show = new ArrayList<Integer>();
-        e.moments(show);
+        List<Integer> show = new ArrayList<Integer>(), now = new ArrayList<Integer>();
+        e.moments(now);
+        for (int id : s.called) if (e.may(id, now, show)) show.add(id);
+        for (int id : now) if (!show.contains(id)) show.add(id);
         e.turns(show);
         int[] all = new int[Math.min(show.size(), s.eggCount)];
         for (int i = 0; i < all.length; i++) all[i] = show.get(i);
+        return all;
+    }
+
+    /** Whether a double tap may bring it up beside the others: it is switched on, and at home in this light or moment. */
+    private boolean may(int id, List<Integer> moments, List<Integer> beside) {
+        for (Kind k : KINDS) if (k.id == id) return k.inner == s.inner && on(id) && !beside.contains(id) && (k.moment ? moments.contains(id) : fits(id, beside));
+        return false;
+    }
+
+    /**
+     * The next ones for a scene that has been drawn, as many as show at once. They come off a shuffled deck, so that each has had its turn before one
+     * comes again. Changes the deck; empty if there is nothing to show.
+     */
+    static int[] next(Scene s, List<Integer> deck, java.util.Random rnd) {
+        Eggs e = new Eggs(s);
+        List<Integer> moments = new ArrayList<Integer>(), next = new ArrayList<Integer>(), old = new ArrayList<Integer>();
+        e.moments(moments);
+        for (int id : s.shown) old.add(id);
+        for (int round = 0; round < 3 && next.size() < s.eggCount; round++) { // what is left of the deck, a new deck, then those that show already
+            if (round == 1) {
+                List<Integer> fresh = new ArrayList<Integer>();
+                for (Kind k : KINDS) if (k.inner == s.inner && !next.contains(k.id) && !deck.contains(k.id)) fresh.add(k.id);
+                java.util.Collections.shuffle(fresh, rnd);
+                deck.addAll(fresh);
+            }
+            for (int i = 0; i < deck.size() && next.size() < s.eggCount; i++) {
+                int id = deck.get(i);
+                if (round < 2 && old.contains(id) || !e.may(id, moments, next)) continue;
+                next.add(id);
+                deck.remove(i--);
+            }
+        }
+        int[] all = new int[next.size()];
+        for (int i = 0; i < all.length; i++) all[i] = next.get(i);
         return all;
     }
 
@@ -247,7 +283,7 @@ final class Eggs {
     }
 
     /** What flies low keeps clear of the mountains as well. */
-    private float inSky(float share, float y, float wide, float high) { return free(s.w * share, y, wide, high, y + high > s.base - 0.10f * s.h ? s.w * s.scenery() : 0); }
+    private float inSky(float share, float y, float wide, float high) { return free(s.w * share, y, wide, high, y + high > s.base - s.sceneryHeight() ? s.w * s.scenery() : 0); }
 
     /** For what stands on the ground: also clear of the theme's own mountains. */
     private float onGround(float share, float wide, float high) { return free(s.w * share, s.base - high, wide, high, s.w * s.scenery()); }

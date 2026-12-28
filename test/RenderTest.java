@@ -23,7 +23,7 @@ public class RenderTest {
     static long at(int mo, int d, int h, int mi) { Calendar c = Calendar.getInstance(ZONE); c.clear(); c.set(2026, mo - 1, d, h, mi); return c.getTimeInMillis(); }
     static Weather wx(int code, double cloud, double wind, double from) { Weather w = new Weather(); w.code = code; w.cloud = cloud; w.wind = wind; w.gust = wind * 1.4; w.windFrom = from; w.temp = 3; return w; }
     static void save(final String name, final long t, final Weather w, final boolean inner, final float wd, final float hd, final boolean eggs) {
-        for (int th = 0; th < 4; th++) {
+        for (int th = 0; th < Scene.THEMES.length; th++) {
             final Scene s = Scene.theme(th);
             s.now = t; s.lat = 51.51; s.lon = -0.13; s.weather = w; s.inner = inner; s.darkInk = !inner; s.eggs = eggs; s.zone = ZONE;
             s.riseText = "7:51 AM"; s.setText = "4:46 PM"; s.tempText = inner ? "3\u00B0C  SD " + Eggs.stardate(t, ZONE) : "3\u00B0C";
@@ -98,8 +98,8 @@ public class RenderTest {
         int id = org.robolectric.Shadows.shadowOf(m).createWidget(HorizonWidget.class, R.layout.widget);
         HorizonWidget.refresh(c);
         assertNotNull(((ImageView) org.robolectric.Shadows.shadowOf(m).getViewFor(id)).getDrawable());
-        for (int t = 0; t < 4; t++) {
-            Prefs.of(c).edit().putInt("themeCover", t).putInt("themeInner", 3 - t).putBoolean("labels", t % 2 == 0).commit();
+        for (int t = 0; t < 6; t++) {
+            Prefs.of(c).edit().putInt("themeCover", t).putInt("themeInner", 5 - t).putBoolean("labels", t % 2 == 0).commit();
             HorizonWidget.refresh(c);
         }
         assertTrue(Prefs.bright(c, false));
@@ -206,12 +206,13 @@ public class RenderTest {
         assertEquals("23\u00B0F", Prefs.degrees(p, -5));
         assertEquals("16:30", Prefs.clock(a, at(12, 28, 16, 30) + ZONE.getOffset(at(12, 28, 16, 30)) - TimeZone.getDefault().getOffset(at(12, 28, 16, 30))));
         press(find(a.pager.getChildAt(3), TextView.class, "Nothing"));
-        assertNull(HorizonWidget.tap(a));
+        assertTrue(org.robolectric.Shadows.shadowOf(HorizonWidget.tap(a, false)).isBroadcast()); // it still counts a double tap
+        p.edit().putBoolean("twice", false).commit(); assertNull(HorizonWidget.tap(a, false)); p.edit().putBoolean("twice", true).commit();
         press(find(a.pager.getChildAt(3), TextView.class, "Refresh the weather")); // the first of two is the button
         p.edit().putInt("tap", Prefs.TAP_REFRESH).commit();
-        assertTrue(org.robolectric.Shadows.shadowOf(HorizonWidget.tap(a)).isBroadcast());
+        assertTrue(org.robolectric.Shadows.shadowOf(HorizonWidget.tap(a, false)).isBroadcast());
         p.edit().putInt("tap", Prefs.TAP_APP).putString("tapPackage", "gone.app").commit();
-        assertTrue(org.robolectric.Shadows.shadowOf(HorizonWidget.tap(a)).isActivity());
+        assertTrue(org.robolectric.Shadows.shadowOf(HorizonWidget.tap(a, false)).isActivity());
         assertEquals(a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName, Notes.ALL[0][0]);
         assertNotNull(find(a.pager.getChildAt(4), TextView.class, "Installed"));
     }
@@ -338,7 +339,7 @@ public class RenderTest {
     }
 
     @Test public void everyEggDraws() throws Exception {
-        for (Eggs.Kind k : Eggs.KINDS) for (int th = 0; th < 4; th++) { // each one draws something by itself, in every theme
+        for (Eggs.Kind k : Eggs.KINDS) for (int th = 0; th < Scene.THEMES.length; th++) { // each one draws something by itself, in every theme
             int[] sums = new int[2];
             for (int with = 0; with < 2; with++) {
                 Scene s = Scene.theme(th);
@@ -354,9 +355,9 @@ public class RenderTest {
 
     /** The Eye at the phone's size, low, and beside clouds; the arc from faint to solid. */
     @Test public void eyeAndArc() throws Exception {
-        Bitmap all = Bitmap.createBitmap(4 * 810, 4 * 480, Bitmap.Config.ARGB_8888);
+        Bitmap all = Bitmap.createBitmap(4 * 810, 6 * 480, Bitmap.Config.ARGB_8888);
         android.graphics.Canvas c = new android.graphics.Canvas(all);
-        for (int th = 0; th < 4; th++) for (int k = 0; k < 4; k++) {
+        for (int th = 0; th < Scene.THEMES.length; th++) for (int k = 0; k < 4; k++) {
             Scene s = Scene.theme(th);
             s.now = k == 2 ? at(6, 21, 13, 2) : at(12, 28, 12, 2); s.lat = 51.51; s.lon = -0.13; s.zone = ZONE; s.darkInk = k != 1; s.eggs = true;
             if (k == 2) s.weather = wx(3, 95, 10, 270);
@@ -368,7 +369,7 @@ public class RenderTest {
             c.drawBitmap(b, 0, 0, null); c.restore();
         }
         try (OutputStream o = new FileOutputStream("/tmp/out/eye.png")) { all.compress(Bitmap.CompressFormat.PNG, 100, o); }
-        for (int th = 0; th < 4; th++) {
+        for (int th = 0; th < Scene.THEMES.length; th++) {
             long[] sum = new long[3];
             for (int k = 0; k < 3; k++) {
                 Scene s = Scene.theme(th);
@@ -450,9 +451,65 @@ public class RenderTest {
         } finally { web.stop(0); }
     }
 
+    /** The deck brings each one that may show before any comes again, never what is already there, and keeps to the settings. */
+    @Test public void deck() throws Exception {
+        for (int in = 0; in < 2; in++) for (int night = 0; night < 2; night++) for (int count = 1; count < 3; count++) {
+            List<Integer> deck = new ArrayList<Integer>(); Random rnd = new Random(5); Map<Integer, Integer> seen = new HashMap<Integer, Integer>();
+            int[] last = {};
+            for (int i = 0; i < 40; i++) {
+                Scene s = Scene.theme(0); s.now = at(12, 28, night == 1 ? 21 : 14, 0); s.lat = 51.51; s.lon = -0.13; s.zone = ZONE; s.inner = in == 1; s.eggs = true; s.eggCount = count; s.eggsOff.add(in == 1 ? Eggs.DEFIANT : Eggs.MORDOR); s.called = last;
+                HorizonWidget.picture(s, 420, 245, 0.5f);
+                if (i > 0) assertArrayEquals(last, s.shown);
+                int[] next = Eggs.next(s, deck, rnd);
+                assertEquals(count, next.length);
+                for (int id : next) { if (count == 1) for (int old : s.shown) assertNotEquals(old, id); assertFalse(s.eggsOff.contains(id)); seen.merge(id, 1, Integer::sum); }
+                last = next;
+            }
+            Set<Integer> want = new HashSet<Integer>(in == 1 ? Arrays.asList(Eggs.STATION, Eggs.GALAXY, Eggs.INTREPID, Eggs.LANDED) : Arrays.asList(Eggs.HOBBIT_HOLE, Eggs.WALKERS));
+            if (in == 1 && night == 1) want.add(Eggs.INSIGNIA); if (in == 0) want.add(night == 1 ? Eggs.EVENSTAR : Eggs.EAGLES);
+            assertEquals(want, seen.keySet());
+            assertTrue(seen.toString(), Collections.max(seen.values()) - Collections.min(seen.values()) <= (count == 1 ? 3 : 12));
+        }
+    }
+
+    /** One tap opens after a moment, two bring up another Easter egg, whichever window the second one reaches. */
+    @Test public void twoTaps() throws Exception {
+        Context c = RuntimeEnvironment.getApplication(); SharedPreferences p = Prefs.of(c);
+        android.app.PendingIntent t = HorizonWidget.tap(c, true);
+        Intent wait = org.robolectric.Shadows.shadowOf(t).getSavedIntent();
+        assertEquals(TapActivity.class.getName(), wait.getComponent().getClassName()); assertTrue(wait.getBooleanExtra("inner", false));
+        assertNotEquals(t, HorizonWidget.tap(c, false));
+        org.robolectric.shadows.ShadowApplication app = org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication());
+        for (int k = 0; k < 3; k++) {
+            app.clearNextStartedActivities(); app.getBroadcastIntents().clear();
+            org.robolectric.android.controller.ActivityController<TapActivity> a = Robolectric.buildActivity(TapActivity.class, wait).setup();
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(150, java.util.concurrent.TimeUnit.MILLISECONDS);
+            assertNull(app.peekNextStartedActivity());
+            if (k == 1) a.newIntent(wait);
+            if (k == 2) a.get().dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 5, 5, 0));
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+            assertTrue(a.get().isFinishing());
+            if (k == 0) assertEquals(SetupActivity.class.getName(), app.getNextStartedActivity().getComponent().getClassName()); else assertNull(app.getNextStartedActivity());
+            assertEquals(k == 0 ? 0 : 1, app.getBroadcastIntents().stream().filter(i -> HorizonWidget.NEXT.equals(i.getAction()) && i.getBooleanExtra("inner", false)).count());
+        }
+        HorizonWidget.nextEgg(c, true);
+        Scene s = HorizonWidget.scene(c, System.currentTimeMillis(), true);
+        assertEquals(1, s.called.length); HorizonWidget.picture(s, 760, 108, 1); assertArrayEquals(s.called, s.shown);
+        assertEquals(0, HorizonWidget.scene(c, System.currentTimeMillis() + 61 * 60000L, true).called.length);
+        assertEquals(0, HorizonWidget.scene(c, System.currentTimeMillis(), false).called.length);
+        p.edit().putInt("tap", Prefs.TAP_REFRESH).commit();
+        assertTrue(org.robolectric.Shadows.shadowOf(HorizonWidget.tap(c, false)).isBroadcast());
+        assertEquals(HorizonWidget.TAP, org.robolectric.Shadows.shadowOf(HorizonWidget.tap(c, false)).getSavedIntent().getAction());
+        p.edit().putInt("tap", Prefs.TAP_HORIZON).putBoolean("eggsCover", false).commit();
+        assertEquals(SetupActivity.class.getName(), org.robolectric.Shadows.shadowOf(HorizonWidget.tap(c, false)).getSavedIntent().getComponent().getClassName());
+        assertEquals(TapActivity.class.getName(), org.robolectric.Shadows.shadowOf(HorizonWidget.tap(c, true)).getSavedIntent().getComponent().getClassName());
+        p.edit().putBoolean("twice", false).commit();
+        assertEquals(SetupActivity.class.getName(), org.robolectric.Shadows.shadowOf(HorizonWidget.tap(c, true)).getSavedIntent().getComponent().getClassName());
+    }
+
     /** The new looks, at the phone's sizes. */
     @Test public void looks() throws Exception {
-        for (int th = 0; th < 4; th++) for (int k = 0; k < 6; k++) for (int in = 0; in < 2; in++) {
+        for (int th = 0; th < Scene.THEMES.length; th++) for (int k = 0; k < 6; k++) for (int in = 0; in < 2; in++) {
             Scene s = Scene.theme(th);
             boolean inner = in == 1;
             s.now = at(12, 28, 10, 20); s.lat = 51.51; s.lon = -0.13; s.zone = ZONE; s.inner = inner; s.darkInk = !inner; s.weather = later(at(12, 28, 10, 0)); s.eggs = true; s.eggOften = 100;

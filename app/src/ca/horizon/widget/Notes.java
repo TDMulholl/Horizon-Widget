@@ -3,6 +3,10 @@ package ca.horizon.widget;
 /** What changed in each version, newest first: version, date, title, then the changes. Add an entry with every release. */
 final class Notes {
     static final String[][] ALL = {
+            {"1.6", "December 28, 2026", "Medieval, fantasy and a double tap",
+                    "Medieval theme: sky and land stitched in wool, with a watchtower and a linen border",
+                    "Fantasy theme: an enchanted forest with glowing mushrooms, fireflies, and runes around the sun and moon",
+                    "Double tap the widget for the next Easter egg, shuffled from the ones that are on for that screen; it can be turned off under General"},
             {"1.5.1", "December 28, 2026", "The Eye",
                     "The Eye of Sauron, wreathed in flames, takes the place of the midday sun instead of the One Ring"},
             {"1.5", "December 28, 2026", "Any place, and the One Ring",

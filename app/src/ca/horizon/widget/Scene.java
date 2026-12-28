@@ -18,13 +18,15 @@ import java.util.Random;
 
 /** Draws the widget at any size. Everything not drawn stays transparent. This class is the Classic theme; the others override its parts. */
 class Scene {
-    static final String[] THEMES = {"Classic", "Synthwave", "Minimalist", "Pixel art"};
+    static final String[] THEMES = {"Classic", "Synthwave", "Minimalist", "Pixel art", "Medieval", "Fantasy"};
 
     static Scene theme(int index) {
         switch (index) {
             case 1: return new Synthwave();
             case 2: return new Minimal();
             case 3: return new Pixel();
+            case 4: return new Tapestry();
+            case 5: return new Forest();
             default: return new Scene();
         }
     }
@@ -40,6 +42,7 @@ class Scene {
     boolean eggShuffle;
     float eggSize = 1, eggClear = 0.75f; // 0 to 1; 0.75 is as they are drawn
     java.util.Set<Integer> eggsOff = new java.util.HashSet<Integer>();
+    int[] called = {}; // the Easter eggs that a double tap brought up
     int[] shown = {}; // the Easter eggs that were drawn
     int only; // an Easter egg to show whatever the time, for previews
     boolean showArc = true, showForecast = true;
@@ -124,6 +127,7 @@ class Scene {
         }
         c.save();
         c.clipPath(hills);
+        behind();
         for (int egg : shown) Eggs.sky(this, egg);
         if (weather != null) {
             if (weather.thunder()) bolts(bx);
@@ -146,6 +150,9 @@ class Scene {
         }
         if (labels) labels();
     }
+
+    /** Scenery that stands behind the Easter eggs. */
+    void behind() { }
 
     int inkColor() { return darkInk ? pal.darkInk : pal.lightInk; }
     int rainColor() { return darkInk ? pal.rainDark : weather.freezing() ? pal.snowLight : pal.rainLight; }
@@ -202,6 +209,8 @@ class Scene {
 
     /** How much of each side is taken by the theme's own scenery, as a share of the width. */
     float scenery() { return 0.03f; }
+    /** How high that scenery stands over the horizon. */
+    float sceneryHeight() { return 0.10f * h; }
 
     void mark(int kind, float x, float y) {
         float u = 4.6f * dp;

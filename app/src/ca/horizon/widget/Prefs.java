@@ -4,7 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.text.format.DateFormat;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -71,6 +73,33 @@ final class Prefs {
     static int eggSize(SharedPreferences p, boolean inner) { return p.getInt(key("eggSize", inner), 100); }
     static int eggClear(SharedPreferences p, boolean inner) { return p.getInt(key("eggClear", inner), 75); }
 
+    /** What a double tap brought up on this screen, for as long as one Easter egg stays. */
+    static int[] called(SharedPreferences p, boolean inner, long now) {
+        long since = now - p.getLong(key("eggCalledAt", inner), 0);
+        List<Integer> ids = since < 0 || since >= eggCycle(p, inner) * 60000L ? new ArrayList<Integer>() : list(p, "eggCalled", inner);
+        int[] all = new int[ids.size()];
+        for (int i = 0; i < all.length; i++) all[i] = ids.get(i);
+        return all;
+    }
+
+    static List<Integer> list(SharedPreferences p, String name, boolean inner) {
+        List<Integer> all = new ArrayList<Integer>();
+        for (String id : p.getString(key(name, inner), "").split(",")) if (!id.isEmpty()) all.add(Integer.valueOf(id));
+        return all;
+    }
+
+    static String join(List<Integer> ids) {
+        StringBuilder b = new StringBuilder();
+        for (int id : ids) b.append(b.length() == 0 ? "" : ",").append(id);
+        return b.toString();
+    }
+
+    static String join(int[] ids) {
+        List<Integer> all = new ArrayList<Integer>();
+        for (int id : ids) all.add(id);
+        return join(all);
+    }
+
     // Units
     static boolean fahrenheit(SharedPreferences p) { return p.getBoolean("fahrenheit", false); }
     static String degrees(SharedPreferences p, double celsius) {
@@ -89,4 +118,6 @@ final class Prefs {
     // What a tap on the widget does. TAP_APP opens the app stored under "tapPackage".
     static final int TAP_HORIZON = 0, TAP_WEATHER = 1, TAP_APP = 2, TAP_REFRESH = 3, TAP_NOTHING = 4;
     static int tap(SharedPreferences p) { return p.getInt("tap", TAP_HORIZON); }
+    /** Whether two quick taps on the widget bring up the next Easter egg. */
+    static boolean twice(SharedPreferences p) { return p.getBoolean("twice", true); }
 }

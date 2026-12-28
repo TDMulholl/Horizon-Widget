@@ -569,6 +569,7 @@ public class SetupActivity extends Activity {
                 else save(GENERAL, "tap", what);
             }
         });
+        toggle(GENERAL, tap, "Double tap for the next Easter egg", "Shuffles through the ones that are on for that screen. A single tap waits a moment to see if a second one follows.", "twice", Prefs.twice(prefs));
 
         LinearLayout about = ui.card(right, "About");
         ui.note(about, "Horizon " + version() + "\nWeather data by Open-Meteo.com (CC BY 4.0). Your location is rounded to about 1 km before it is sent there. What you type in the place search is sent there too. Place names from GeoNames (CC BY 4.0).");
