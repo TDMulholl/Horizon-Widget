@@ -84,13 +84,13 @@ public class HorizonWidget extends AppWidgetProvider {
         float density = context.getResources().getDisplayMetrics().density, bytes = 0;
         for (SizeF s : use) bytes += s.getWidth() * s.getHeight() * density * density * 4;
         float scale = density * (float) Math.min(1, Math.sqrt(MAX_BYTES / bytes));
-        Scene scene = scene(context, System.currentTimeMillis());
-        String words = describe(scene);
+        long now = System.currentTimeMillis();
+        String words = describe(scene(context, now, false));
         PendingIntent open = PendingIntent.getActivity(context, 0, new Intent(context, SetupActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Map<SizeF, RemoteViews> all = new HashMap<SizeF, RemoteViews>();
         for (SizeF s : use) {
             RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget);
-            v.setImageViewBitmap(R.id.scene, picture(scene, s.getWidth(), s.getHeight(), scale));
+            v.setImageViewBitmap(R.id.scene, picture(scene(context, now, Prefs.isInner(s.getWidth())), s.getWidth(), s.getHeight(), scale));
             v.setContentDescription(R.id.scene, words);
             v.setOnClickPendingIntent(R.id.scene, open);
             all.put(s, v);
@@ -104,14 +104,14 @@ public class HorizonWidget extends AppWidgetProvider {
         return b;
     }
 
-    static Scene scene(Context context, long now) {
+    static Scene scene(Context context, long now, boolean inner) {
         SharedPreferences prefs = Prefs.of(context);
-        Scene s = new Scene();
+        Scene s = Scene.theme(Prefs.theme(prefs, inner));
         s.now = now;
         s.lat = Prefs.lat(prefs);
         s.lon = Prefs.lon(prefs);
         s.weather = Weather.saved(context, now);
-        s.darkInk = brightWallpaper(context);
+        s.darkInk = Prefs.bright(context, inner);
         if (Prefs.labels(prefs)) {
             boolean day = Sky.isUp(Sky.SUN, now, s.lat, s.lon);
             Sky.Pass p = Sky.pass(day ? Sky.SUN : Sky.MOON, now, s.lat, s.lon);
@@ -123,7 +123,7 @@ public class HorizonWidget extends AppWidgetProvider {
         return s;
     }
 
-    private static boolean brightWallpaper(Context context) {
+    static boolean brightWallpaper(Context context) {
         WallpaperColors colors = WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM);
         return colors != null && (colors.getColorHints() & WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0;
     }

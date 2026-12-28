@@ -16,17 +16,17 @@ import org.robolectric.*;
 import org.robolectric.annotation.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 36)
+@Config(sdk = 36, qualifiers = "w344dp-h850dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RenderTest {
     static final TimeZone ZONE = TimeZone.getTimeZone("Europe/London");
     static long at(int mo, int d, int h, int mi) { Calendar c = Calendar.getInstance(ZONE); c.clear(); c.set(2026, mo - 1, d, h, mi); return c.getTimeInMillis(); }
     static Weather wx(int code, double cloud, double wind, double from) { Weather w = new Weather(); w.code = code; w.cloud = cloud; w.wind = wind; w.gust = wind * 1.4; w.windFrom = from; w.temp = 3; return w; }
-    static void save(String name, long t, Weather w, float wd, float hd, boolean dark, boolean labels) throws Exception {
-        Scene s = new Scene(); s.now = t; s.lat = 51.51; s.lon = -0.13; s.weather = w; s.darkInk = dark;
+    static void save(String name, long t, Weather w, float wd, float hd, boolean labels) throws Exception {
+        for (int th = 0; th < 4; th++) for (int k = 0; k < 2; k++) { Scene s = Scene.theme(th); s.now = t; s.lat = 51.51; s.lon = -0.13; s.weather = w; s.darkInk = k == 1;
         if (labels) { s.riseText = "7:51 AM"; s.setText = "4:46 PM"; s.tempText = "3\u00B0C"; }
         Bitmap b = HorizonWidget.picture(s, wd, hd, 2f);
-        try (OutputStream o = new FileOutputStream("/tmp/out/" + name + ".png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        try (OutputStream o = new FileOutputStream("/tmp/out/" + th + (k == 1 ? "L_" : "D_") + name + ".png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); } }
     }
 
     @Test public void pictures() throws Exception {
@@ -39,16 +39,14 @@ public class RenderTest {
             {"fog", morning, wx(45, 60, 4, 0)}, {"wind", at(12, 28, 14, 30), wx(1, 25, 38, 270)}, {"sunset", dusk, wx(2, 30, 8, 270)}, {"dusk", after, wx(0, 10, 8, 270)},
             {"night_moon", night, wx(0, 5, 8, 270)}, {"night_moon_cloud", at(12, 26, 23, 0), wx(2, 55, 8, 270)}, {"night_snow", at(12, 24, 20, 0), wx(71, 80, 8, 270)}, {"night_no_moon", at(12, 9, 21, 0), wx(0, 0, 8, 270)}, {"no_weather", noon, null}};
         for (Object[] a : all) {
-            save(a[0] + "_cover", (Long) a[1], (Weather) a[2], 330, 120, false, false);
-            save(a[0] + "_inner", (Long) a[1], (Weather) a[2], 660, 150, false, false);
+            save(a[0] + "_cover", (Long) a[1], (Weather) a[2], 303, 160, false);
+            save(a[0] + "_inner", (Long) a[1], (Weather) a[2], 660, 150, false);
         }
-        save("size_short", morning, wx(2, 45, 12, 270), 330, 64, false, false);
-        save("size_tall", morning, wx(73, 90, 12, 270), 330, 260, false, false);
-        save("size_big", at(6, 21, 16, 0), wx(2, 50, 12, 270), 660, 320, false, false);
-        save("labels_cover", noon, wx(2, 45, 12, 270), 330, 120, false, true);
-        save("labels_inner", noon, wx(2, 45, 12, 270), 660, 150, false, true);
-        save("bright_cover", morning, wx(63, 80, 32, 270), 330, 120, true, false);
-        save("bright_inner", noon, wx(73, 60, 12, 270), 660, 150, true, false);
+        save("size_short", morning, wx(2, 45, 12, 270), 330, 64, false);
+        save("size_tall", morning, wx(73, 90, 12, 270), 330, 260, false);
+        save("size_big", at(6, 21, 16, 0), wx(2, 50, 12, 270), 660, 320, false);
+        save("labels_cover", at(12, 28, 5, 49), wx(2, 45, 12, 270), 303, 160, true);
+        save("labels_inner", noon, wx(2, 45, 12, 270), 660, 150, true);
     }
 
     /** The real provider: one correct view per size, for both screens, weather parsed from a stored reply. */
@@ -75,8 +73,20 @@ public class RenderTest {
         int id = org.robolectric.Shadows.shadowOf(m).createWidget(HorizonWidget.class, R.layout.widget);
         HorizonWidget.refresh(c);
         assertNotNull(((ImageView) org.robolectric.Shadows.shadowOf(m).getViewFor(id)).getDrawable());
+        for (int t = 0; t < 4; t++) {
+            Prefs.of(c).edit().putInt("themeCover", t).putInt("themeInner", 3 - t).putBoolean("labels", t % 2 == 0).commit();
+            HorizonWidget.refresh(c);
+        }
+        assertTrue(Prefs.bright(c, false));
         assertEquals(1, c.getSystemService(android.app.job.JobScheduler.class).getAllPendingJobs().size());
         assertEquals(1, org.robolectric.Shadows.shadowOf(c.getSystemService(android.app.AlarmManager.class)).getScheduledAlarms().size());
-        assertNotNull(Robolectric.buildActivity(SetupActivity.class).setup().get());
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get();
+        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+        View v = a.getWindow().getDecorView();
+        v.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1700, View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, 720, 1700);
+        Bitmap b = Bitmap.createBitmap(720, 1700, Bitmap.Config.ARGB_8888);
+        v.draw(new android.graphics.Canvas(b));
+        try (OutputStream o = new FileOutputStream("/tmp/out/setup.png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
     }
 }

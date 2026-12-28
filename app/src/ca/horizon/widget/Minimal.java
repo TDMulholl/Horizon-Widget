@@ -1,0 +1,99 @@
+package ca.horizon.widget;
+
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import java.util.Random;
+
+/** One colour, thin outlines, flat horizon. Shapes in front cut out what is behind them. */
+class Minimal extends Scene {
+    private final Paint cut = new Paint(Paint.ANTI_ALIAS_FLAG);
+    { flake = 0.65f; cut.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR)); }
+
+    @Override int inkColor() { return darkInk ? 0xFF15202B : 0xFFFFFFFF; }
+    @Override int rainColor() { return ink; }
+    @Override int snowColor() { return ink; }
+    @Override float hill(float px, float phase, float size) { return base; }
+
+    private void pen(float width, float strength) {
+        line.setStrokeWidth(width * dp);
+        line.setColor(alpha(ink, strength));
+    }
+
+    private void outline(Path p, float width) {
+        c.drawPath(p, cut);
+        pen(width, 1);
+        line.setShadowLayer(1.5f * dp, 0, 0, shade(0.35f));
+        c.drawPath(p, line);
+        line.clearShadowLayer();
+    }
+
+    @Override void ground() {
+        line.setShadowLayer(1.5f * dp, 0, 0, shade(0.35f));
+        pen(1.5f, 1);
+        c.drawLine(4 * dp, base, w - 4 * dp, base, line);
+        line.clearShadowLayer();
+    }
+
+    @Override void glow(double[] sun) { }
+
+    @Override void arc(int body, Sky.Pass pass) {
+        double here = pass.progress(now);
+        int n = 120;
+        Path past = new Path(), next = new Path();
+        for (int i = 0; i <= n; i++) {
+            double p = i / (double) n;
+            float px = x(p), py = y(Sky.at(body, pass.rise + (long) ((pass.set - pass.rise) * p), lat, lon)[0], pass.peak);
+            Path at = p <= here ? past : next;
+            if (at.isEmpty()) at.moveTo(px, py); else at.lineTo(px, py);
+        }
+        pen(1.1f, 0.65f);
+        c.drawPath(past, line);
+        pen(1.1f, 0.30f);
+        c.drawPath(next, line);
+    }
+
+    @Override void sun(float x, float y, double alt, double cover) {
+        Path p = new Path();
+        p.addCircle(x, y, r * 0.95f, Path.Direction.CW);
+        c.drawCircle(x, y, r * 1.25f, cut);
+        outline(p, 1.7f);
+    }
+
+    @Override void moon(float x, float y, double cover) {
+        c.drawCircle(x, y, r * 1.25f, cut);
+        Path p = new Path();
+        p.addCircle(x, y, r * 0.95f, Path.Direction.CW);
+        outline(p, 1.2f);
+        fill.setColor(ink);
+        Path lit = litPart(x, y, r * 0.95f);
+        if (darkInk) p.op(lit, Path.Op.DIFFERENCE); // dark ink fills the dark side, so the phase reads right
+        c.drawPath(darkInk ? p : lit, fill);
+    }
+
+    @Override void stars(float strength) {
+        Random rnd = new Random(7);
+        fill.setColor(alpha(ink, 0.75f * Math.max(0, strength)));
+        int n = Math.round(w * base / (4200 * dp * dp));
+        for (int i = 0; i < n; i++) c.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * base * 0.8f, 0.9f * dp, fill);
+    }
+
+    @Override void cloud(float cx, float cy, float s, int bright, int under, float strength) {
+        outline(cloudShape(cx, cy, s * 0.92f), 1.5f);
+    }
+
+    @Override void bolt(Path p) { outline(p, 1.5f); }
+
+    @Override void boltGlow(float x, float y, float radius) { }
+
+    @Override void fog() {
+        float gap = Math.min(h * 0.10f, 13 * dp);
+        pen(1.5f, 0.85f);
+        for (int i = 0; i < 3; i++) {
+            float y = base - gap * (i + 1), half = w * (0.36f - 0.07f * i), mid = w * (0.5f + (i % 2 == 0 ? -0.04f : 0.05f));
+            c.drawLine(mid - half, y, mid + half * 0.35f, y, line);
+            c.drawLine(mid + half * 0.50f, y, mid + half, y, line);
+        }
+    }
+}
