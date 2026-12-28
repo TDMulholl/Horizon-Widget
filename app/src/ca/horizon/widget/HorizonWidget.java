@@ -85,7 +85,7 @@ public class HorizonWidget extends AppWidgetProvider {
         for (SizeF s : use) bytes += s.getWidth() * s.getHeight() * density * density * 4;
         float scale = density * (float) Math.min(1, Math.sqrt(MAX_BYTES / bytes));
         long now = System.currentTimeMillis();
-        String words = describe(scene(context, now, false));
+        String words = describe(context, scene(context, now, false));
         PendingIntent open = PendingIntent.getActivity(context, 0, new Intent(context, SetupActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Map<SizeF, RemoteViews> all = new HashMap<SizeF, RemoteViews>();
         for (SizeF s : use) {
@@ -131,9 +131,17 @@ public class HorizonWidget extends AppWidgetProvider {
         return colors != null && (colors.getColorHints() & WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0;
     }
 
-    private static String describe(Scene s) {
+    private static String describe(Context context, Scene s) {
         boolean day = Sky.isUp(Sky.SUN, s.now, s.lat, s.lon);
         String sky = day ? "Sun is up" : Sky.isUp(Sky.MOON, s.now, s.lat, s.lon) ? "Moon is up" : "Night, moon is down";
-        return s.weather == null ? sky : sky + ". " + s.weather.words() + ", " + Math.round(s.weather.temp) + "\u00B0C";
+        if (s.weather == null) return sky;
+        sky += ". " + s.weather.words() + ", " + Math.round(s.weather.temp) + "\u00B0C";
+        String[] kinds = {"", "Rain", "Snow", "Storm"};
+        for (int i = 0; i < s.weather.hours.length; i++) {
+            long start = s.weather.hours[i] - 3600000L;
+            int kind = s.weather.falling(i);
+            if (kind != Weather.NOTHING && start > s.now) return sky + ". " + kinds[kind] + " expected around " + DateFormat.getTimeFormat(context).format(new Date(start));
+        }
+        return sky;
     }
 }

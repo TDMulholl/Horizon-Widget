@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3: Subtler Easter eggs
+
+- Every Easter egg redrawn small and distant, with finer detail.
+- Ships and Deep Space Nine are lit from the side of the real sun or moon.
+- One Easter egg at a time, with stretches of plain sky.
+- Rain, snow and storms are marked on the arc at the hour they are expected.
+
 ## 1.2: Easter eggs and better weather
 
 - Lord of the Rings on the cover screen, Star Trek on the inner screen.

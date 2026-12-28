@@ -12,6 +12,8 @@ import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.Random;
 
 /** Draws the widget at any size. Everything not drawn stays transparent. This class is the Classic theme; the others override its parts. */
@@ -34,12 +36,13 @@ class Scene {
     boolean darkInk; // for bright wallpapers
     boolean inner; // which screen: sets the colours and the Easter eggs
     boolean eggs;
-    float person = 0; // least height of a figure, in canvas units
     java.util.TimeZone zone = java.util.TimeZone.getDefault();
     String riseText, setText, tempText; // null: no labels
 
     Canvas c;
-    float w, h, dp, base, top, r, edge;
+    float w, h, dp, base, top, r, edge, sunX, sunY;
+    float standsFrom, standsTo; // where an Easter egg stands on the ground
+    float[][] marks; // the forecast on the path
     int ink;
     Palette pal;
     boolean dayTime, bodyUp;
@@ -78,8 +81,12 @@ class Scene {
             bx = x(pass.progress(now));
             by = y(Sky.at(body, now, lat, lon)[0], pass.peak);
         }
+        sunX = bx;
+        sunY = by;
 
         makeHills();
+        marks = expected(body);
+        standsFrom = standsTo = -1;
         c.save();
         c.clipPath(hills);
         if (light < 0.5f) stars((1 - light * 2) * (float) (1 - cover / 115));
@@ -111,6 +118,7 @@ class Scene {
             c.restore();
         }
         ground();
+        for (float[] m : marks) mark((int) m[2], m[0], m[1]);
         if (weather != null) {
             if (weather.fog()) fog();
             if (weather.windy()) wind();
@@ -147,6 +155,44 @@ class Scene {
             c.drawCircle(x(p), y(alt, pass.peak), 1.1f * dp, fill);
         }
         fill.clearShadowLayer();
+    }
+
+    /** The path of the sun or moon at the hours when rain, snow or a storm is expected: x, y and what falls. */
+    float[][] expected(int body) {
+        List<float[]> list = new ArrayList<float[]>();
+        float last = -1e6f, gap = 15 * dp;
+        for (int i = 0; pass != null && weather != null && i < weather.hours.length; i++) {
+            long t = weather.hours[i] - 30 * 60000L; // each value covers the hour before it: mark its middle
+            int kind = weather.falling(i);
+            if (kind == Weather.NOTHING || t < now || t < pass.rise || t > pass.set) continue;
+            float px = x(pass.progress(t)), py = y(Sky.at(body, t, lat, lon)[0], pass.peak);
+            if (px - last < gap || bodyUp && Math.hypot(px - sunX, py - sunY) < r * 2.2f) continue;
+            list.add(new float[] {px, Math.min(py, hill(px, 0, hillSize()) - 8 * dp), kind});
+            last = px;
+        }
+        return list.toArray(new float[0][]);
+    }
+
+    /** How much of each side is taken by the theme's own scenery, as a share of the width. */
+    float scenery() { return 0.03f; }
+
+    void mark(int kind, float x, float y) {
+        float u = 4.6f * dp;
+        int color = markColor(kind);
+        Path p = Eggs.at(kind == Weather.STORM ? "M0.3 -1.1 L-0.62 0.2 L-0.08 0.2 L-0.3 1.1 L0.62 -0.25 L0.08 -0.25 Z"
+                : kind == Weather.RAIN ? "M0 -1 Q0.72 -0.05 0.66 0.38 Q0.55 0.98 0 0.98 Q-0.55 0.98 -0.66 0.38 Q-0.72 -0.05 0 -1 Z" : "M-0.95 0 L0.95 0 M-0.48 -0.82 L0.48 0.82 M0.48 -0.82 L-0.48 0.82", x, y, u, u);
+        line.setShadowLayer(2.5f * dp, 0, 0, shade(0.7f));
+        fill.setShadowLayer(2.5f * dp, 0, 0, shade(0.7f));
+        if (kind == Weather.SNOW) trace(p, color, 1.3f * dp); else {
+            fill.setColor(color);
+            c.drawPath(p, fill);
+        }
+        line.clearShadowLayer();
+        fill.clearShadowLayer();
+    }
+
+    int markColor(int kind) {
+        return kind == Weather.STORM ? (darkInk ? mix(pal.sunLow, pal.darkInk, 0.15f) : pal.sunHigh) : kind == Weather.RAIN ? (darkInk ? mix(pal.rainDark, pal.darkInk, 0.2f) : pal.rainLight) : (darkInk ? mix(pal.snowDark, pal.darkInk, 0.35f) : pal.snowLight);
     }
 
     // ---- Horizon
@@ -490,6 +536,47 @@ class Scene {
 
     int farColor() { return darkInk ? mix(pal.far, pal.cloudUnder, 0.25f) : pal.far; }
     int nearColor() { return pal.near; }
+
+    /** Only pixel art has these: drawings made cell by cell. Its bottom row stands at y, its middle column at x. */
+    boolean sprite(String[] rows, float x, float y) { return false; }
+
+    /** Where the light comes from, seen from x, y. */
+    float[] toLight(float x, float y) {
+        float dx = bodyUp ? sunX - x : -0.4f, dy = bodyUp ? sunY - y : -1, d = Math.max(0.001f, (float) Math.hypot(dx, dy));
+        return new float[] {dx / d, dy / d};
+    }
+
+    /** A solid body: shaded away from the sun or moon, with a thin lit edge toward it. */
+    void model(Path p, int color, int rim) {
+        RectF b = new RectF();
+        p.computeBounds(b, true);
+        float[] l = toLight(b.centerX(), b.centerY());
+        float reach = Math.max(1, Math.abs(l[0]) * b.width() / 2 + Math.abs(l[1]) * b.height() / 2);
+        fill.setColor(Color.BLACK);
+        fill.setShader(new LinearGradient(b.centerX() + l[0] * reach, b.centerY() + l[1] * reach, b.centerX() - l[0] * reach, b.centerY() - l[1] * reach,
+                mix(color, rim, 0.30f), mix(color, darkInk ? pal.darkInk : pal.landDark, 0.45f), Shader.TileMode.CLAMP));
+        c.drawPath(p, fill);
+        fill.setShader(null);
+        Path away = new Path(p), lit = new Path(p);
+        away.offset(-l[0] * 0.65f * dp, -l[1] * 0.65f * dp);
+        lit.op(away, Path.Op.DIFFERENCE);
+        fill.setColor(alpha(rim, 0.9f));
+        c.drawPath(lit, fill);
+    }
+
+    Canvas canvas() { return c; }
+
+    /** Something far away: solid at its top and fading toward its foot. */
+    void mist(Path p, int color, float strength) {
+        RectF b = new RectF();
+        p.computeBounds(b, true);
+        fill.setColor(Color.BLACK);
+        fill.setShader(new LinearGradient(0, b.top, 0, b.bottom, alpha(color, strength), alpha(color, strength * 0.45f), Shader.TileMode.CLAMP));
+        c.drawPath(p, fill);
+        fill.setShader(null);
+    }
+
+    int rimColor() { return darkInk ? pal.cloudTop : pal.lightInk; }
 
     /** A silhouette large enough to carry the theme's outline. */
     void shape(Path p, int color) {

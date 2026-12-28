@@ -18,7 +18,6 @@ class Pixel extends Scene {
         wide = (width + cell - 1) / cell;
         high = (height + cell - 1) / cell;
         cells = new int[wide * high];
-        person = 10;
         Bitmap b = Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888);
         super.draw(new Canvas(b), wide, high, density / cell);
         b.setPixels(cells, 0, wide, 0, 0, wide, high);
@@ -182,8 +181,54 @@ class Pixel extends Scene {
         for (int i = 0; i < got.length; i++) if (got[i] >>> 24 > 127) cells[i] = got[i];
     }
 
+    @Override boolean sprite(String[] rows, float x, float y) {
+        int left = Math.round(x) - rows[0].length() / 2, top = Math.round(y) - rows.length;
+        for (int j = 0; j < rows.length; j++) for (int i = 0; i < rows[j].length(); i++) {
+            int color = letter(rows[j].charAt(i));
+            if (color != 0) dot(left + i, top + j, color);
+        }
+        return true;
+    }
+
+    private int letter(char k) {
+        switch (k) {
+            case 'n': return alpha(nearColor(), 0.9f);
+            case 'H': return mix(pal.near, rimColor(), 0.45f);
+            case 'h': return mix(pal.near, pal.landDark, 0.25f);
+            case 'k': return 0xFF1D2B28;
+            case 'g': return 0xFF4FBF72;
+            case 'o': return 0xFFFFB45C;
+            case 'r': return 0xFFFF5A72;
+            case 'b': return 0xFF6CC8FF;
+            case 'v': return 0xFFA79BF0;
+            case 'W': return 0xFFEAF6FF;
+            case 'l': return dim(pal.land);
+            case 'D': return 0xFF3F6B3A;
+            case 'y': return light < 0.6f ? 0xFFFFC65C : 0xFFCDB878;
+            case 'w': return light < 0.6f ? 0xFFFFC65C : 0xFF4A4528;
+            default: return 0;
+        }
+    }
+
+    private static final String[][] MARKS = {null, {"..#..", "..#..", ".###.", "#####", "#####", ".###."}, {"#.#.#", ".###.", "#####", ".###.", "#.#.#"}, {"...#.", "..#..", ".####", "..#..", ".#..."}};
+
+    @Override void mark(int kind, float x, float y) {
+        String[] rows = MARKS[kind];
+        int left = Math.round(x) - 2, top = Math.round(y) - rows.length / 2, halo = darkInk ? pal.lightInk : pal.landDark;
+        for (int pass = 0; pass < 2; pass++) for (int j = 0; j < rows.length; j++) for (int i = 0; i < 5; i++) {
+            if (rows[j].charAt(i) != '#') continue;
+            if (pass == 1) above(left + i, top + j, markColor(kind));
+            else for (int d = -1; d <= 1; d += 2) {
+                above(left + i + d, top + j, halo);
+                above(left + i, top + j + d, halo);
+            }
+        }
+    }
+
     @Override void shape(Path p, int color) { stamp(p, color, 0); }
     @Override void solid(Path p, int color) { stamp(p, color, 0); }
+    @Override void mist(Path p, int color, float strength) { stamp(p, alpha(mix(color, pal.cloudUnder, 0.6f - 0.6f * strength), 0.92f), 0); }
+    @Override void model(Path p, int color, int rim) { stamp(p, color, 0); }
     @Override void trace(Path p, int color, float width) { stamp(p, color, Math.max(1.4f, width)); }
 
     @Override void lamp(float x, float y, float size, int color) {
@@ -221,7 +266,7 @@ class Pixel extends Scene {
     @Override void ground() {
         boolean white = weather != null && weather.snow();
         int dark = dim(white ? pal.landDeep : pal.landDark), rim = dim(white ? 0xFFFFFFFF : pal.landRim), mid = dim(white ? mix(pal.snowLight, pal.cloudUnder, 0.22f) : pal.land), deep = dim(white ? mix(pal.snowLight, pal.cloudUnder, 0.55f) : pal.landDeep);
-        if (!inner && !eggs) for (int from = 0; from < wide; from += 120) for (int at : new int[] {14, 21, 74}) pine(from + at, white);
+        if (!inner) for (int from = 0; from < wide; from += 120) for (int at : new int[] {14, 21, 74}) if (from + at < standsFrom - 4 || from + at > standsTo + 4) pine(from + at, white);
         for (int x = 0; x < wide; x++) {
             int top = Math.round(hill(x, 0, hillSize())), side = Math.min(x, wide - 1 - x);
             for (int y = top; y < high; y++) {

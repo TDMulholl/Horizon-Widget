@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Locale;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -18,6 +19,17 @@ final class Weather {
     int code;
     double cloud, wind, gust, windFrom, temp;
     long time;
+    long[] hours = {}; // the end of each forecast hour
+    int[] codes = {}, chances = {};
+
+    static final int NOTHING = 0, RAIN = 1, SNOW = 2, STORM = 3;
+
+    /** What is expected to fall in the forecast hour i, or nothing if it is unlikely. */
+    int falling(int i) {
+        int k = codes[i];
+        if (chances[i] < 30) return NOTHING;
+        return k >= 95 ? STORM : k >= 71 && k <= 77 || k == 85 || k == 86 ? SNOW : k >= 51 ? RAIN : NOTHING;
+    }
 
     boolean fog() { return code == 45 || code == 48; }
     boolean thunder() { return code >= 95; }
@@ -51,13 +63,25 @@ final class Weather {
         w.windFrom = c.getDouble("wind_direction_10m");
         w.temp = c.getDouble("temperature_2m");
         w.time = now;
+        JSONObject h = new JSONObject(json).optJSONObject("hourly"); // missing in what version 1.2 saved
+        if (h == null) return w;
+        JSONArray at = h.getJSONArray("time"), codes = h.getJSONArray("weather_code"), chances = h.getJSONArray("precipitation_probability");
+        w.hours = new long[at.length()];
+        w.codes = new int[at.length()];
+        w.chances = new int[at.length()];
+        for (int i = 0; i < w.hours.length; i++) {
+            w.hours[i] = at.getLong(i) * 1000;
+            w.codes[i] = codes.optInt(i, 0);
+            w.chances[i] = chances.optInt(i, 100); // not every model gives a chance: then the code decides
+        }
         return w;
     }
 
     static String address(double lat, double lon) {
         // Two decimals is about 1 km: enough for weather, and no exact position leaves the phone.
         return String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f"
-                + "&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m", lat, lon);
+                + "&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+                + "&hourly=weather_code,precipitation_probability&forecast_hours=24&timeformat=unixtime", lat, lon);
     }
 
     /** Fetches and saves. Call off the main thread. */

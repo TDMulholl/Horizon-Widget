@@ -49,9 +49,7 @@ class Synthwave extends Scene {
     private void mountains() {
         float[] high = {0, 0.55f, 0.30f, 1, 0.45f, 0.70f, 0};
         float tall = Math.min(h * 0.12f, 20 * dp), wide = Math.min(w * 0.30f, 150 * dp);
-        if (eggs && !inner) return; // Mordor and the Shire stand there
         for (int side = -1; side <= 1; side += 2) {
-            if (eggs && side > 0) continue; // Voyager's landing site
             Path p = new Path();
             for (int i = 0; i < high.length; i++) {
                 float x = wide * i / (high.length - 1);
@@ -127,10 +125,11 @@ class Synthwave extends Scene {
     @Override int farColor() { return mix(pal.neonDeep, pal.neonCloud, 0.35f); }
     @Override int nearColor() { return inner ? mix(pal.neonWarm, pal.neonCool, 0.55f) : pal.neonFloorDeep; }
 
-    @Override void shape(Path p, int color) {
-        super.shape(p, inner ? pal.neonFloorDeep : color);
-        trace(p, mix(pal.neonWarm, pal.neonCool, 0.45f), 1 * dp);
-    }
+    @Override void model(Path p, int color, int rim) { super.model(p, inner ? mix(pal.neonDeep, pal.neonCloud, 0.9f) : mix(pal.neonDeep, pal.neonCloud, 0.5f), rim); }
+    @Override float scenery() { return inner ? 0.21f : 0.32f; } // the mountains
+    @Override int rimColor() { return pal.neonCool; }
+
+    @Override int markColor(int kind) { return kind == Weather.STORM ? pal.neonSun[darkInk ? 1 : 0] : kind == Weather.RAIN ? (darkInk ? 0xFF1F6E64 : pal.neonCool) : (darkInk ? 0xFF6B4A8C : pal.snowLight); }
 
     @Override void labelPaint(Paint t) {
         t.setColor(0xFFC9FBFF);

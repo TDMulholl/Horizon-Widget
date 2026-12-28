@@ -88,7 +88,10 @@ class Minimal extends Scene {
 
     @Override int farColor() { return ink; }
     @Override int nearColor() { return ink; }
-    @Override void shape(Path p, int color) { outline(p, 1.1f); }
+    @Override void shape(Path p, int color) { outline(p, 1); }
+    @Override void model(Path p, int color, int rim) { outline(p, 0.9f); }
+    @Override void mist(Path p, int color, float strength) { outline(p, 0.9f); }
+    @Override int markColor(int kind) { return ink; }
     @Override void solid(Path p, int color) { if (color == ink) super.solid(p, ink); else trace(p, ink, 0.9f * dp); }
     @Override void trace(Path p, int color, float width) { super.trace(p, ink, Math.min(width, 1.2f * dp)); }
 

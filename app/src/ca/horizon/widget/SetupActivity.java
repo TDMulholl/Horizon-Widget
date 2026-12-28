@@ -27,7 +27,7 @@ import java.util.function.Consumer;
 
 /** Opens from the widget: refreshes place and weather, and holds the look of each screen. */
 public class SetupActivity extends Activity {
-    private static final String[] SAMPLES = {"Weather now", "Clear noon", "Partly cloudy", "Rain", "Snow and wind", "Thunderstorm", "Fog", "Clear night"};
+    private static final String[] SAMPLES = {"Weather now", "Clear noon", "Partly cloudy", "Rain", "Snow and wind", "Thunderstorm", "Fog", "Rain later", "Clear night"};
 
     private final ImageView[] previews = new ImageView[2]; // cover, inner
     private int sample;
@@ -162,7 +162,7 @@ public class SetupActivity extends Activity {
     /** Replaces the live sky with the sample picked in Preview. Only the previews use it. */
     private void applySample(Scene s) {
         if (sample == 0) return;
-        int[] codes = {0, 0, 2, 63, 73, 95, 45, 0}, clouds = {0, 0, 45, 95, 90, 95, 60, 0};
+        int[] codes = {0, 0, 2, 63, 73, 95, 45, 2, 0}, clouds = {0, 0, 45, 95, 90, 95, 60, 50, 0};
         Weather w = new Weather();
         w.code = codes[sample];
         w.cloud = clouds[sample];
@@ -179,6 +179,11 @@ public class SetupActivity extends Activity {
                     && (!night || Sky.at(Sky.SUN, t, s.lat, s.lon)[0] < -14 && Sky.isUp(Sky.MOON, t, s.lat, s.lon));
             if (fits) {
                 s.now = t;
+                if (sample == 7) {
+                    w.hours = new long[] {p.set - 3 * 3600000L, p.set - 2 * 3600000L, p.set - 3600000L};
+                    w.codes = new int[] {61, 63, 95};
+                    w.chances = new int[] {60, 80, 60};
+                }
                 return;
             }
         }
