@@ -61,7 +61,7 @@ class Pixel extends Scene {
             double p = i / (double) n;
             double alt = Sky.at(body, pass.rise + (long) ((pass.set - pass.rise) * p), lat, lon)[0];
             int px = Math.round(x(p)), py = Math.round(y(alt, pass.peak)), size = thick >= 1.4f ? 2 : 1;
-            for (int k = 0; k < size * size; k++) above(px + k % size, py + k / size, alpha(ink, p < here ? 0.95f : 0.45f));
+            for (int k = 0; k < size * size; k++) above(px + k % size, py + k / size, alpha(ink, p < here ? arc(0.95f, 1) : arc(0.45f, 0.75f)));
         }
     }
 
@@ -89,6 +89,32 @@ class Pixel extends Scene {
             }
             int color = d > n - 0.7 ? mix(tone, 0xFF7A2A14, 0.40f) : dx + dy < -n * 0.55 ? mix(tone, Color.WHITE, 0.55f) : dx + dy > n * 0.75 ? mix(tone, pal.sunLow, 0.45f) : tone;
             above(cx + dx, cy + dy, color);
+        }
+    }
+
+    @Override void ring(Ring g) {
+        int n = Math.round(g.wide * 1.3f);
+        for (int dy = -n; dy <= n; dy++) for (int dx = -n; dx <= n; dx++) { // firelight, thinner the farther out
+            double d = Math.hypot(dx, dy * 1.25) / n;
+            if (d < 1 - BAYER[(dy & 3) * 4 + (dx & 3)] / 17.0) above(Math.round(g.x) + dx, Math.round(g.y) + dy, alpha(d < 0.6 ? 0xFFFFB03A : 0xFFFF7A2A, 0.75f));
+        }
+        stamp(g.edge, 0xFF5E3208, 2);
+        stamp(g.back, 0xFF8A4E12, 0);
+        stamp(g.front, 0xFFE0A032, 0);
+        for (int side = -1; side <= 1; side += 2) { // darker toward the ends, with a gleam on the left
+            Path end = new Path();
+            end.addRect(g.x + side * g.wide * 0.78f, g.y - g.wide, g.x + side * g.wide * 1.2f, g.y + g.wide, Path.Direction.CW);
+            end.op(g.front, Path.Op.INTERSECT);
+            stamp(end, 0xFFB06F1C, 0);
+        }
+        stamp(g.lip, 0xFFFFE488, Math.max(1, g.wide * 0.05f));
+        // The letters: one cell wide, some reaching up and some down
+        String[] rows = {"#..#...#..#..#...#.", "##.##.#.##.##.##.#.", "#.#.#.#.#.#.#.#.##.", "..#...#...#..#....."};
+        int half = Math.round(g.wide * 0.70f);
+        for (int dx = -half; dx <= half; dx++) {
+            float[] at = g.on(dx / g.wide, false);
+            for (int j = 0; j < rows.length; j++) if (rows[j].charAt((dx + half) % rows[0].length()) == '#')
+                above(Math.round(at[0]), Math.round(at[1]) - 2 + j, j == 0 || j == 3 ? 0xFFFF5A1E : 0xFFC21E00);
         }
     }
 

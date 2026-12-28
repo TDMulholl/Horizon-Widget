@@ -48,9 +48,9 @@ class Minimal extends Scene {
             Path at = p <= here ? past : next;
             if (at.isEmpty()) at.moveTo(px, py); else at.lineTo(px, py);
         }
-        pen(1.1f, 0.65f);
+        pen(1.1f, arc(0.65f, 1));
         c.drawPath(past, line);
-        pen(1.1f, 0.30f);
+        pen(1.1f, arc(0.30f, 0.65f));
         c.drawPath(next, line);
     }
 
@@ -59,6 +59,14 @@ class Minimal extends Scene {
         p.addCircle(x, y, r * 0.95f, Path.Direction.CW);
         c.drawCircle(x, y, r * 1.25f, cut);
         outline(p, 1.7f);
+    }
+
+    @Override void ring(Ring g) {
+        c.drawPath(g.edge, cut);
+        outline(g.front, 1.5f);
+        outline(g.back, 1.2f);
+        outline(g.lip, 1.2f);
+        super.trace(g.script, ink, Math.max(0.8f * dp, g.wide * 0.028f));
     }
 
     @Override void moon(float x, float y, double cover) {

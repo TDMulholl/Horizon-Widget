@@ -124,21 +124,22 @@ final class Header extends View {
         paint.setShader(new LinearGradient(0, 0, 0, land, new int[] {sky(0), sky(1), sky(2)}, new float[] {0, 0.62f, 1}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, paint);
         paint.setShader(null);
-        float dark = (float) Math.max(0, Math.min(1, (-altitude - 2) / 10)) * (float) (1 - cloud / 130);
-        if (dark > 0) {
-            Random rnd = new Random(12);
-            for (int i = 0; i < w / ui.px(7); i++) {
-                paint.setColor(Scene.alpha(0xFFFFFFFF, dark * (0.25f + 0.6f * rnd.nextFloat())));
-                c.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * land * 0.8f, ui.px(1) * (0.4f + 0.6f * rnd.nextFloat()), paint);
-            }
-        }
-
         // The path keeps to the right of the words
         float left = ui.px(24);
         String words = more.measureText(this.words) > w - ui.px(170) ? brief : this.words;
         float text = Math.max(name.measureText("Horizon"), more.measureText(words)), r = ui.px(11);
         float from = Math.min(left + text + ui.px(26), w - ui.px(120));
         float to = w - ui.px(30), high = inset + ui.px(22);
+        float dark = (float) Math.max(0, Math.min(1, (-altitude - 2) / 10)) * (float) (1 - cloud / 130);
+        if (dark > 0) {
+            Random rnd = new Random(12);
+            for (int i = 0; i < w / ui.px(7); i++) {
+                paint.setColor(Scene.alpha(0xFFFFFFFF, dark * (0.25f + 0.6f * rnd.nextFloat())));
+                float x = rnd.nextFloat() * w, y = rnd.nextFloat() * land * 0.8f, size = ui.px(1) * (0.4f + 0.6f * rnd.nextFloat());
+                if (x > left + text + ui.px(6) || y < inset + ui.px(12)) c.drawCircle(x, y, size, paint); // none among the words
+            }
+        }
+
         for (int i = 0; i <= 22; i++) {
             double p = i / 22.0;
             paint.setColor(Scene.alpha(0xFFFFFFFF, p <= part * along ? 0.55f : 0.25f));

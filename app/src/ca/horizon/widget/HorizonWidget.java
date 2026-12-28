@@ -124,10 +124,12 @@ public class HorizonWidget extends AppWidgetProvider {
         s.now = now;
         s.lat = Prefs.lat(prefs);
         s.lon = Prefs.lon(prefs);
+        s.zone = Prefs.zone(prefs);
         s.weather = Weather.saved(context, now);
         s.darkInk = Prefs.bright(context, inner);
         s.inner = inner;
         s.showArc = Prefs.arc(prefs, inner);
+        s.arcClear = Prefs.arcClear(prefs, inner) / 100f;
         s.showForecast = Prefs.forecast(prefs, inner);
         s.chance = Prefs.chance(prefs, inner);
         s.clouds = Prefs.clouds(prefs, inner) / 100f;

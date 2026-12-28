@@ -52,7 +52,7 @@ final class Eggs {
             new Kind(EAGLES, false, false, "The Eagles", "By day, in a mostly clear sky"),
             new Kind(EVENSTAR, false, false, "The star of E\u00E4rendil", "After dark, in a mostly clear sky"),
             new Kind(RIDER, false, true, "Gandalf at first light", "Just after sunrise"),
-            new Kind(RING, false, true, "The One Ring", "Around the sun at its highest"),
+            new Kind(RING, false, true, "The One Ring", "Takes the place of the midday sun, for half an hour"),
             new Kind(BEACONS, false, true, "The beacons of Gondor", "At dusk, one after another"),
             new Kind(NAZGUL, false, true, "Nazg\u00FBl", "During thunderstorms"),
             new Kind(FIREWORKS, false, true, "Bilbo\u2019s birthday", "Fireworks on the night of September 22"),
@@ -94,7 +94,7 @@ final class Eggs {
         if (date == 922 && !s.dayTime && on(FIREWORKS)) show.add(FIREWORKS);
         if (storm && on(NAZGUL)) show.add(NAZGUL);
         if (s.dayTime && s.pass != null) {
-            if (Math.abs(s.now - (s.pass.rise + s.pass.set) / 2) < 8 * 60000L && on(RING)) show.add(RING);
+            if (Math.abs(s.now - (s.pass.rise + s.pass.set) / 2) < 15 * 60000L && on(RING)) show.add(RING);
             if (s.pass.progress(s.now) < 0.08 && on(RIDER)) show.add(RIDER); // "Look to my coming at first light"
         }
         if (!s.dayTime && s.light > 0 && hours >= 12 && on(BEACONS)) show.add(BEACONS); // lit one by one as the light goes
@@ -181,7 +181,6 @@ final class Eggs {
                 break;
             }
             case NAZGUL: e.nazgul(e.inSky(0.50f, base * 0.60f, 17 * u, 10 * u), base * 0.60f, u * 1.15f); break;
-            case RING: if (s.bodyUp) e.ring(s.sunX, s.sunY); break;
             case EVENSTAR: e.star(e.inSky(0.80f, base * 0.42f, 4 * u, 4 * u), base * 0.42f, u * 2.2f); break;
             case FIREWORKS: {
                 float x = e.inSky(0.72f, base * 0.52f, s.w * 0.12f, u * 12);
@@ -272,17 +271,6 @@ final class Eggs {
 
     /** The height of a man, in canvas units. */
     private float man() { return s.eggSize * Math.min(s.base * 0.14f, Math.max(8 * s.dp, Math.min(10.5f * s.dp, s.base * 0.052f))); }
-
-    private void ring(float x, float y) {
-        Path p = new Path();
-        p.addCircle(x, y, s.r * 1.15f, Path.Direction.CW);
-        s.trace(p, 0xFFB98228, s.r * 0.10f);
-        s.trace(p, 0xFFFFDF92, s.r * 0.045f);
-        Path fire = new Path();
-        float q = s.r * 1.15f;
-        for (int i = 0; i < 30; i++) fire.addArc(new RectF(x - q, y - q, x + q, y + q), i * 12, i % 3 == 0 ? 7 : 3);
-        s.trace(fire, EMBER, Math.max(0.5f * s.dp, s.r * 0.025f));
-    }
 
     private static final String[] P_EAGLE = {"n.....n", ".nn.nn.", "...n..."}, P_EAGLE_FAR = {"n...n", ".nnn."};
 

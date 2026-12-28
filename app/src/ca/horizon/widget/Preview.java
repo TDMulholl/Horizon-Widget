@@ -58,7 +58,7 @@ final class Preview extends View {
 
     long time() {
         if (minutes < 0) return System.currentTimeMillis();
-        Calendar c = Calendar.getInstance();
+        Calendar c = Calendar.getInstance(Prefs.zone(Prefs.of(getContext())));
         c.set(Calendar.HOUR_OF_DAY, minutes / 60);
         c.set(Calendar.MINUTE, minutes % 60);
         c.set(Calendar.SECOND, 0);

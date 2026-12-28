@@ -9,7 +9,7 @@
         <package android:name="com.sec.android.daemonapp" />
     </queries>
     <application android:label="Horizon" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@style/App">
-        <activity android:name=".SetupActivity" android:exported="true" android:configChanges="keyboard|keyboardHidden">
+        <activity android:name=".SetupActivity" android:exported="true" android:configChanges="keyboard|keyboardHidden" android:windowSoftInputMode="stateHidden|adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

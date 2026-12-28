@@ -352,6 +352,104 @@ public class RenderTest {
         }
     }
 
+    /** The One Ring at the phone's size, low, and beside clouds; the arc from faint to solid. */
+    @Test public void ringAndArc() throws Exception {
+        Bitmap all = Bitmap.createBitmap(4 * 810, 4 * 480, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(all);
+        for (int th = 0; th < 4; th++) for (int k = 0; k < 4; k++) {
+            Scene s = Scene.theme(th);
+            s.now = k == 2 ? at(6, 21, 13, 2) : at(12, 28, 12, 2); s.lat = 51.51; s.lon = -0.13; s.zone = ZONE; s.darkInk = k != 1; s.eggs = true;
+            if (k == 2) s.weather = wx(3, 95, 10, 270);
+            if (k == 3) s.weather = wx(2, 50, 10, 270);
+            Bitmap b = HorizonWidget.picture(s, 420, k == 3 ? 120 : 245, 1.9f);
+            assertTrue("theme " + th + " " + k, Arrays.stream(s.shown).anyMatch(id -> id == Eggs.RING));
+            c.save(); c.translate(k * 810, th * 480);
+            c.drawColor(0); android.graphics.Paint g = new android.graphics.Paint(); g.setColor(k == 1 ? 0xFF10162A : 0xFFDDE1DB); c.drawRect(0, 0, 798, 466, g);
+            c.drawBitmap(b, 0, 0, null); c.restore();
+        }
+        try (OutputStream o = new FileOutputStream("/tmp/out/ring.png")) { all.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        for (int th = 0; th < 4; th++) {
+            long[] sum = new long[3];
+            for (int k = 0; k < 3; k++) {
+                Scene s = Scene.theme(th);
+                s.now = at(12, 28, 10, 0); s.lat = 51.51; s.lon = -0.13; s.zone = ZONE; s.arcClear = new float[] {0.05f, 0.7f, 1}[k];
+                Bitmap b = HorizonWidget.picture(s, 420, 245, 1);
+                for (int y = 0; y < 245; y++) for (int x = 0; x < 420; x++) sum[k] += b.getPixel(x, y) >>> 24;
+            }
+            assertTrue("arc in theme " + th, sum[0] < sum[1] && sum[1] < sum[2]);
+        }
+    }
+
+    static final String LONDON = "{\"id\":2643743,\"name\":\"London\",\"latitude\":51.50853,\"longitude\":-0.12574,\"country_code\":\"GB\",\"timezone\":\"Europe/London\",\"country\":\"United Kingdom\",\"admin1\":\"England\"}";
+    static final String LONDON_OHIO = "{\"id\":1,\"name\":\"London\",\"latitude\":39.88645,\"longitude\":-83.44825,\"country_code\":\"US\",\"timezone\":\"America/New_York\",\"country\":\"United States\",\"admin1\":\"Ohio\"}";
+    static final String TOKYO = "{\"id\":2,\"name\":\"Tokyo\",\"latitude\":35.6895,\"longitude\":139.69171,\"country_code\":\"JP\",\"timezone\":\"Asia/Tokyo\",\"country\":\"Japan\",\"admin1\":\"Tokyo\"}";
+
+    static com.sun.net.httpserver.HttpServer server(final List<String> asked) throws Exception {
+        com.sun.net.httpserver.HttpServer web = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        web.createContext("/", x -> {
+            String q = java.net.URLDecoder.decode(x.getRequestURI().getRawQuery(), "UTF-8").toLowerCase();
+            synchronized (asked) { asked.add(q); }
+            String name = q.substring(5, q.indexOf('&')), r = name.startsWith("lon") && !name.contains(",") ? LONDON + "," + LONDON + "," + LONDON_OHIO : name.startsWith("tok") ? TOKYO : "";
+            byte[] b = (r.isEmpty() ? "{\"generationtime_ms\":0.5}" : "{\"results\":[" + r + "]}").getBytes("UTF-8");
+            x.sendResponseHeaders(name.equals("down") ? 500 : 200, b.length); x.getResponseBody().write(b); x.close();
+        });
+        web.start();
+        Places.server = "http://127.0.0.1:" + web.getAddress().getPort();
+        return web;
+    }
+
+    static void until(java.util.concurrent.Callable<Boolean> done) throws Exception {
+        for (int i = 0; i < 100 && !done.call(); i++) { Thread.sleep(30); org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS); }
+        assertTrue(done.call());
+    }
+
+    /** Typing a place, choosing it from the list by touch, and what then follows it. */
+    @Test @Config(qualifiers = "w420dp-h850dp-xhdpi") public void places() throws Exception {
+        TimeZone.setDefault(ZONE);
+        List<String> asked = new ArrayList<String>();
+        com.sun.net.httpserver.HttpServer web = server(asked);
+        try {
+            assertEquals(2, Places.find("Lon", "en").size()); // the double is dropped
+            assertEquals("London, England, United Kingdom", Places.find("London, eng", "en").get(0).full());
+            assertEquals(1, Places.find("london, oh", "en").size());
+            assertEquals("Tokyo, Japan", Places.find("Tok", "en").get(0).full());
+            asked.clear(); Places.find("st lou", "en"); assertTrue(asked.toString(), asked.get(1).startsWith("name=st. lou&"));
+            asked.clear();
+            SharedPreferences p = Prefs.of(RuntimeEnvironment.getApplication());
+            p.edit().putString("weather", "{}").putLong("weatherTime", System.currentTimeMillis()).apply();
+            final SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get();
+            a.pager.go(3, false); shoot(a, "touch");
+            final View page = a.pager.getChildAt(3);
+            List<View> fields = new ArrayList<View>();
+            gather(page, android.widget.EditText.class, fields);
+            final android.widget.EditText field = (android.widget.EditText) fields.get(0);
+            tap(a, field); assertTrue(field.hasFocus());
+            for (String t : new String[] {"L", "Lo", "Lon"}) field.setText(t); // quick typing asks once
+            until(() -> find(page, LinearLayout.class, "London, Ohio, United States") != null);
+            assertEquals(asked.toString(), 1, asked.size());
+            shoot(a, "places0");
+            field.setText("Nowhereville");
+            until(() -> { List<View> t = new ArrayList<View>(); gather(page, TextView.class, t); for (View v : t) if (((TextView) v).getText().toString().startsWith("No place starts")) return true; return false; });
+            field.setText("Down");
+            until(() -> { List<View> t = new ArrayList<View>(); gather(page, TextView.class, t); for (View v : t) if (((TextView) v).getText().toString().startsWith("The place search")) return true; return false; });
+            field.setText("Toky");
+            until(() -> find(page, LinearLayout.class, "Tokyo, Japan") != null);
+            shoot(a, "touch");
+            tap(a, find(page, LinearLayout.class, "Tokyo, Japan"));
+            assertEquals("Tokyo, Japan", Prefs.place(p)); assertEquals(35.69, Prefs.lat(p), 0.01); assertEquals(139.69, Prefs.lon(p), 0.01);
+            assertFalse(p.contains("weather")); // London's
+            assertEquals("", field.getText().toString());
+            assertEquals("Asia/Tokyo", HorizonWidget.scene(a, 0, false).zone.getID());
+            p.edit().putBoolean("timesCover", true).putInt("hours", 24).apply();
+            Scene s = HorizonWidget.scene(a, at(12, 27, 22, 0), false); // noon in Tokyo
+            assertEquals("06:49", s.riseText); assertEquals("16:35", s.setText);
+            until(() -> { List<View> t = new ArrayList<View>(); gather(page, TextView.class, t); for (View v : t) if (((TextView) v).getText().toString().startsWith("Tokyo, Japan\nTimes are the local time there.")) return true; return false; });
+            shoot(a, "places1");
+            Prefs.move(p, 51.51, -0.13, null, null);
+            assertNull(Prefs.place(p)); assertEquals(ZONE.getID(), Prefs.zone(p).getID());
+        } finally { web.stop(0); }
+    }
+
     /** The new looks, at the phone's sizes. */
     @Test public void looks() throws Exception {
         for (int th = 0; th < 4; th++) for (int k = 0; k < 6; k++) for (int in = 0; in < 2; in++) {

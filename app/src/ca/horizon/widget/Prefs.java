@@ -6,6 +6,7 @@ import android.text.format.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /** Every setting. What each screen has for itself is stored under a name that ends in Cover or Inner. */
 final class Prefs {
@@ -15,6 +16,22 @@ final class Prefs {
     // London until the phone's own location is used.
     static double lat(SharedPreferences p) { return p.getFloat("lat", 51.51f); }
     static double lon(SharedPreferences p) { return p.getFloat("lon", -0.13f); }
+    /** The name of the place that was typed in, or null while the phone's location counts. */
+    static String place(SharedPreferences p) { return p.getString("place", null); }
+    /** The time zone of the place. Times on the widget are the ones on the clocks there. */
+    static TimeZone zone(SharedPreferences p) {
+        String id = p.getString("zone", "");
+        return id.isEmpty() ? TimeZone.getDefault() : TimeZone.getTimeZone(id);
+    }
+
+    /** Moves the app to a place; without a name it is where the phone is. Weather from far away no longer counts. */
+    static void move(SharedPreferences p, double lat, double lon, String name, String zone) {
+        SharedPreferences.Editor e = p.edit().putFloat("lat", (float) lat).putFloat("lon", (float) lon).putBoolean("located", name == null);
+        if (name == null) e.remove("place").remove("zone"); else e.putString("place", name).putString("zone", zone);
+        if (Math.abs(lat - lat(p)) + Math.abs(lon - lon(p)) > 0.3) e.remove("weather").remove("weatherTime");
+        e.apply();
+    }
+
     /** The Fold's cover screen is 344 to 480 dp wide, the inner one 690 or more, by display size setting. */
     static boolean isInner(float widthDp) { return widthDp > 500; }
 
@@ -34,6 +51,9 @@ final class Prefs {
 
     // Look, in percent where it is a number
     static boolean arc(SharedPreferences p, boolean inner) { return p.getBoolean(key("arc", inner), true); }
+    /** How solid the arc is. 70 is the look it was drawn with, 100 is as solid as it gets. */
+    static final int ARC = 70;
+    static int arcClear(SharedPreferences p, boolean inner) { return p.getInt(key("arcClear", inner), ARC); }
     static int clouds(SharedPreferences p, boolean inner) { return p.getInt(key("clouds", inner), 100); }
     static int lines(SharedPreferences p, boolean inner) { return p.getInt(key("lines", inner), 100); }
     static boolean forecast(SharedPreferences p, boolean inner) { return p.getBoolean(key("forecast", inner), true); }
@@ -62,6 +82,7 @@ final class Prefs {
     static String clock(Context c, long time) {
         int hours = of(c).getInt("hours", 0);
         java.text.DateFormat f = hours == 0 ? DateFormat.getTimeFormat(c) : new SimpleDateFormat(hours == 24 ? "HH:mm" : "h:mm a", Locale.US);
+        f.setTimeZone(zone(of(c)));
         return f.format(new Date(time));
     }
 

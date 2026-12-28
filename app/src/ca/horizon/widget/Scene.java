@@ -43,6 +43,7 @@ class Scene {
     int[] shown = {}; // the Easter eggs that were drawn
     int only; // an Easter egg to show whatever the time, for previews
     boolean showArc = true, showForecast = true;
+    float arcClear = Prefs.ARC / 100f; // 0 to 1
     int chance = 30; // least chance for a forecast mark, in percent
     float clouds = 1, thick = 1; // amount of cloud, width of lines
     java.util.TimeZone zone = java.util.TimeZone.getDefault();
@@ -97,6 +98,16 @@ class Scene {
         marks = expected(body);
         busy.clear();
         shown = eggs || only != 0 ? Eggs.pick(this) : new int[0];
+        boolean ring = false; // the One Ring takes the place of the sun
+        for (int egg : shown) ring |= egg == Eggs.RING;
+        if (ring) {
+            if (!up) { // only when it is tried out
+                bodyUp = up = true;
+                bx = sunX = w / 2;
+                by = sunY = top;
+            }
+            busy.add(new float[] {bx, by, r * 1.9f, r * 1.4f});
+        }
         c.save();
         c.clipPath(hills);
         if (light < 0.5f) stars((1 - light * 2) * (float) (1 - cover / 115));
@@ -108,7 +119,7 @@ class Scene {
         if (up) {
             c.save();
             c.clipPath(hills);
-            if (day) sun(bx, by, sun[0], cover); else moon(bx, by, cover);
+            if (ring) ring(new Ring(bx, by, r * 1.75f * Math.max(0.85f, Math.min(1.2f, eggSize)))); else if (day) sun(bx, by, sun[0], cover); else moon(bx, by, cover);
             c.restore();
         }
         c.save();
@@ -120,7 +131,7 @@ class Scene {
             if (weather.snow()) snow();
         }
         c.restore();
-        if (up) frontCloud(bx, by);
+        if (up && !ring) frontCloud(bx, by);
         if (shown.length > 0) {
             c.save();
             c.clipPath(hills);
@@ -153,6 +164,12 @@ class Scene {
         return base - (float) (Math.max(-0.1, Math.sin(Math.toRadians(alt)) / Math.sin(Math.toRadians(Math.max(peak, 1)))) * reach) * (base - top);
     }
 
+    /** How solid a part of the arc is, for its strength in the usual look and at its most solid. */
+    float arc(float usual, float most) {
+        float middle = Prefs.ARC / 100f;
+        return arcClear <= middle ? usual * arcClear / middle : usual + (most - usual) * (arcClear - middle) / (1 - middle);
+    }
+
     void arc(int body, Sky.Pass pass) {
         fill.setShader(null);
         int n = Math.max(24, Math.round(w / (9 * dp)));
@@ -160,8 +177,8 @@ class Scene {
         for (int i = 0; i <= n; i++) {
             double p = i / (double) n;
             double alt = Sky.at(body, pass.rise + (long) ((pass.set - pass.rise) * p), lat, lon)[0];
-            fill.setColor(alpha(ink, p < here ? (darkInk ? 0.85f : 0.70f) : (darkInk ? 0.45f : 0.35f)));
-            fill.setShadowLayer(1.5f * dp, 0, 0, shade(0.35f));
+            fill.setColor(alpha(ink, p < here ? arc(darkInk ? 0.85f : 0.70f, 1) : arc(darkInk ? 0.45f : 0.35f, 0.70f)));
+            fill.setShadowLayer(1.5f * dp, 0, 0, shade(arc(0.35f, 0.5f)));
             c.drawCircle(x(p), y(alt, pass.peak), 1.1f * thick * dp, fill);
         }
         fill.clearShadowLayer();
@@ -320,6 +337,35 @@ class Scene {
         line.setStrokeWidth(0.8f * thick * dp);
         line.setColor(darkInk ? pal.far : 0x66F6F2E4);
         c.drawCircle(x, y, r, line);
+    }
+
+    /** Gold, in the glow of the fire that brings out its letters. */
+    void ring(Ring g) {
+        radial(g.x, g.y, g.wide * 1.55f, alpha(0xFFFF9A2E, darkInk ? 0.75f : 0.60f), alpha(0xFFFF7A1E, 0.22f));
+        gold(g, 0xFF7A4A10, 0xFFD99A2B, 0xFFFFE9A8, 0xFF8A5212);
+        letters(g, 0xFFFF5A12, 0xFFFFF3C4, 0xFF9E2A00);
+        trace(g.edge, darkInk ? 0xFF6B3E0C : 0xFF9A6418, 0.7f * dp);
+    }
+
+    /** The three parts of the ring, shaded across like polished metal. */
+    void gold(Ring g, int dark, int middle, int bright, int within) {
+        float x0 = g.x - g.wide, x1 = g.x + g.wide;
+        fill.setColor(Color.BLACK);
+        fill.setShader(new LinearGradient(x0, 0, x1, 0, new int[] {middle, within, within, middle}, new float[] {0, 0.3f, 0.75f, 1}, Shader.TileMode.CLAMP));
+        c.drawPath(g.back, fill);
+        fill.setShader(new LinearGradient(x0, 0, x1, 0, new int[] {dark, middle, bright, middle, middle, dark}, new float[] {0, 0.14f, 0.27f, 0.42f, 0.80f, 1}, Shader.TileMode.CLAMP));
+        c.drawPath(g.front, fill);
+        fill.setShader(new LinearGradient(x0, 0, x1, 0, new int[] {middle, bright, mix(bright, Color.WHITE, 0.5f), bright, middle}, null, Shader.TileMode.CLAMP));
+        c.drawPath(g.lip, fill);
+        fill.setShader(null);
+    }
+
+    void letters(Ring g, int fire, int core, int edge) {
+        line.setShadowLayer(g.wide * 0.09f, 0, 0, fire);
+        trace(g.script, edge, g.wide * 0.055f);
+        line.clearShadowLayer();
+        trace(g.script, fire, g.wide * 0.042f);
+        trace(g.script, core, g.wide * 0.020f);
     }
 
     void stars(float strength) {

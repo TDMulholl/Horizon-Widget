@@ -2,11 +2,7 @@ package ca.horizon.widget;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -87,22 +83,12 @@ final class Weather {
     /** Fetches and saves. Call off the main thread. */
     static void refresh(Context context) throws IOException, JSONException {
         SharedPreferences prefs = Prefs.of(context);
-        HttpURLConnection http = (HttpURLConnection) new URL(address(Prefs.lat(prefs), Prefs.lon(prefs))).openConnection();
-        try {
-            http.setConnectTimeout(15000);
-            http.setReadTimeout(15000);
-            if (http.getResponseCode() != 200) throw new IOException("HTTP " + http.getResponseCode());
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] part = new byte[4096];
-            InputStream in = http.getInputStream();
-            for (int n; (n = in.read(part)) > 0; ) out.write(part, 0, n);
-            String json = out.toString("UTF-8");
-            long now = System.currentTimeMillis();
-            parse(json, now);
-            prefs.edit().putString("weather", json).putLong("weatherTime", now).apply();
-        } finally {
-            http.disconnect();
-        }
+        double lat = Prefs.lat(prefs), lon = Prefs.lon(prefs);
+        String json = Places.get(address(lat, lon));
+        long now = System.currentTimeMillis();
+        parse(json, now);
+        if (lat != Prefs.lat(prefs) || lon != Prefs.lon(prefs)) return; // moved in the meantime: whoever moved it asks again
+        prefs.edit().putString("weather", json).putLong("weatherTime", now).apply();
     }
 
     /** The last saved conditions, or null if there are none recent enough to show. */

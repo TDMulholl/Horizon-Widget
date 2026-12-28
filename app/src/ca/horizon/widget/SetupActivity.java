@@ -54,6 +54,7 @@ public class SetupActivity extends Activity {
     private final List<Preview>[] previews = lists(); // of each page
     private boolean eggsInner; // which screen the Easter egg page is about
     private TextView status;
+    private PlaceSearch search;
     private final Handler later = new Handler(Looper.getMainLooper());
     private final Runnable redraw = new Runnable() {
         @Override public void run() {
@@ -87,6 +88,7 @@ public class SetupActivity extends Activity {
             @Override public void moved(float page) {
                 tabs.show(page);
                 header.page(page);
+                if (search != null && Math.abs(page - GENERAL) > 0.5f) search.leave();
             }
         });
         for (int i = 0; i < PAGES.length; i++) {
@@ -102,7 +104,7 @@ public class SetupActivity extends Activity {
                 header.inset(i.top);
                 for (FrameLayout page : pages) {
                     View scroll = page.findViewWithTag("scroll");
-                    scroll.setPadding(0, 0, 0, i.bottom);
+                    scroll.setPadding(0, 0, 0, Math.max(i.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom));
                 }
                 return insets;
             }
@@ -277,12 +279,12 @@ public class SetupActivity extends Activity {
     }
 
     private int minuteNow() {
-        java.util.Calendar c = java.util.Calendar.getInstance();
+        java.util.Calendar c = java.util.Calendar.getInstance(Prefs.zone(prefs));
         return Math.min(1435, (c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)) / 5 * 5);
     }
 
     private String clock(int minutes) {
-        java.util.Calendar c = java.util.Calendar.getInstance();
+        java.util.Calendar c = java.util.Calendar.getInstance(Prefs.zone(prefs));
         c.set(java.util.Calendar.HOUR_OF_DAY, minutes / 60);
         c.set(java.util.Calendar.MINUTE, minutes % 60);
         return Prefs.clock(this, c.getTimeInMillis());
@@ -314,6 +316,7 @@ public class SetupActivity extends Activity {
 
         LinearLayout look = ui.card(right, "Look");
         toggle(page, look, "Arc", "The path of the sun or moon", Prefs.key("arc", inner), Prefs.arc(prefs, inner));
+        ui.slide(look, "Arc opacity", 5, 100, 5, Prefs.arcClear(prefs, inner), PERCENT, saver(page, Prefs.key("arcClear", inner)));
         ui.slide(look, "Clouds", 0, 160, 20, Prefs.clouds(prefs, inner), new Ui.Words() {
             @Override public String of(int v) { return v == 0 ? "None" : v < 100 ? "Fewer" : v == 100 ? "As in the sky" : "More"; }
         }, saver(page, Prefs.key("clouds", inner)));
@@ -321,7 +324,7 @@ public class SetupActivity extends Activity {
         ui.plain(look, "Reset the look", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 SharedPreferences.Editor e = prefs.edit();
-                for (String name : new String[] {"arc", "clouds", "lines"}) e.remove(Prefs.key(name, inner));
+                for (String name : new String[] {"arc", "arcClear", "clouds", "lines"}) e.remove(Prefs.key(name, inner));
                 e.apply();
                 fill(page);
                 changed(page);
@@ -519,9 +522,16 @@ public class SetupActivity extends Activity {
         status = ui.words(" ", 14, ui.text, false);
         status.setLineSpacing(0, 1.2f);
         place.addView(status, Ui.wide());
-        ui.button(place, "Use my location", true, new View.OnClickListener() {
+        search = new PlaceSearch(ui, this, new PlaceSearch.Chosen() {
+            @Override public void chosen(Places.Place p) {
+                Prefs.move(prefs, p.lat, p.lon, p.full(), p.zone);
+                moved();
+            }
+        });
+        place.addView(search, Ui.wide());
+        ui.button(place, "Use my phone\u2019s location", true, new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (allowed()) locate(); else requestPermissions(new String[] {Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
+                if (allowed()) locate(true); else requestPermissions(new String[] {Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
             }
         });
         ui.button(place, "Refresh the weather", false, new View.OnClickListener() {
@@ -561,7 +571,7 @@ public class SetupActivity extends Activity {
         });
 
         LinearLayout about = ui.card(right, "About");
-        ui.note(about, "Horizon " + version() + "\nWeather data by Open-Meteo.com (CC BY 4.0). Your location is rounded to about 1 km before it is sent there.");
+        ui.note(about, "Horizon " + version() + "\nWeather data by Open-Meteo.com (CC BY 4.0). Your location is rounded to about 1 km before it is sent there. What you type in the place search is sent there too. Place names from GeoNames (CC BY 4.0).");
     }
 
     private String version() {
@@ -642,7 +652,7 @@ public class SetupActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         show();
-        if (allowed()) locate(); else loadWeather();
+        if (Prefs.place(prefs) == null && allowed()) locate(false); else loadWeather();
     }
 
     @Override protected void onPause() {
@@ -654,20 +664,35 @@ public class SetupActivity extends Activity {
     private boolean allowed() { return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
-        if (allowed()) locate();
+        if (allowed()) locate(true);
     }
 
-    private void locate() {
+    /** The app now is about another place: its clock, sky and weather. */
+    private void moved() {
+        fillHeads();
+        show();
+        loadWeather();
+    }
+
+    /** Asks the phone where it is. A place that was typed in only gives way when that was wished for. */
+    private void locate(final boolean wished) {
         LocationManager manager = getSystemService(LocationManager.class);
         String provider = manager.isProviderEnabled(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER : LocationManager.NETWORK_PROVIDER;
         if (!manager.isProviderEnabled(provider)) {
-            loadWeather();
+            if (wished) status.setText("Location is switched off on your phone.");
+            else loadWeather();
             return;
         }
         manager.getCurrentLocation(provider, null, getMainExecutor(), new Consumer<Location>() {
             @Override public void accept(Location l) {
-                if (l != null) prefs.edit().putFloat("lat", (float) l.getLatitude()).putFloat("lon", (float) l.getLongitude()).putBoolean("located", true).apply();
-                loadWeather();
+                if (isDestroyed()) return;
+                if (l == null && wished) {
+                    status.setText("Your phone couldn\u2019t tell where it is. Try again in a moment.");
+                    return;
+                }
+                boolean typed = Prefs.place(prefs) != null;
+                if (l != null && (wished || !typed)) Prefs.move(prefs, l.getLatitude(), l.getLongitude(), null, null);
+                if (l != null && wished && typed) moved(); else loadWeather();
             }
         });
     }
@@ -690,7 +715,7 @@ public class SetupActivity extends Activity {
     private void show() {
         long now = System.currentTimeMillis();
         Weather live = Weather.saved(this, now);
-        String place = prefs.getBoolean("located", false)
+        String named = Prefs.place(prefs), place = named != null ? named + (Prefs.zone(prefs).getOffset(now) == java.util.TimeZone.getDefault().getOffset(now) ? "" : "\nTimes are the local time there.") : prefs.getBoolean("located", false)
                 ? String.format(Locale.US, "Your location (%.2f, %.2f)", Prefs.lat(prefs), Prefs.lon(prefs)) : "London (default)";
         String sky = live == null ? "No recent weather yet" : live.words() + ", " + Prefs.degrees(prefs, live.temp) + ", "
                 + DateUtils.getRelativeTimeSpanString(prefs.getLong("weatherTime", 0), now, DateUtils.MINUTE_IN_MILLIS);

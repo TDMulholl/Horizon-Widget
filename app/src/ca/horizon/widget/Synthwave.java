@@ -77,6 +77,15 @@ class Synthwave extends Scene {
         fill.setShader(null);
     }
 
+    @Override void ring(Ring g) {
+        radial(g.x, g.y, g.wide * 1.55f, alpha(pal.neonWarm, 0.65f), alpha(pal.neonWarm, 0.18f));
+        gold(g, 0xFF8E2F6B, 0xFFFF9A4A, 0xFFFFE98A, 0xFF5A1F5E);
+        letters(g, 0xFFE0147A, 0xFFFFFFFF, 0xFF6A0F52);
+        line.setShadowLayer(3 * dp, 0, 0, pal.neonWarm);
+        trace(g.edge, pal.neonWarm, 1.1f * thick * dp);
+        line.clearShadowLayer();
+    }
+
     private void stripes(Path disc, float x, float y) {
         for (int i = 0; i < 4; i++) {
             float at = y + r * (0.08f + 0.27f * i), thick = r * (0.055f + 0.035f * i);
