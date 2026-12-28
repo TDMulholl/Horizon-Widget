@@ -49,6 +49,7 @@ public class SetupActivity extends Activity {
     private SharedPreferences prefs;
     Pager pager;
     private Tabs tabs;
+    private Header header;
     private final FrameLayout[] pages = new FrameLayout[PAGES.length];
     private final List<Preview>[] previews = lists(); // of each page
     private boolean eggsInner; // which screen the Easter egg page is about
@@ -76,16 +77,17 @@ public class SetupActivity extends Activity {
 
         final LinearLayout root = ui.column();
         root.setBackgroundColor(ui.back);
-        TextView title = ui.words("Horizon", 28, ui.text, false);
-        title.setAccessibilityHeading(true);
-        title.setPadding(ui.px(24), ui.px(14), ui.px(24), ui.px(8));
-        root.addView(title);
+        header = new Header(ui);
+        root.addView(header, Ui.wide());
         tabs = new Tabs(ui, PAGES, new Ui.Pick() {
             @Override public void picked(int index) { pager.go(index, true); }
         });
         root.addView(tabs, Ui.wide());
         pager = new Pager(this, new Pager.Moved() {
-            @Override public void moved(float page) { tabs.show(page); }
+            @Override public void moved(float page) {
+                tabs.show(page);
+                header.page(page);
+            }
         });
         for (int i = 0; i < PAGES.length; i++) {
             pages[i] = new FrameLayout(this);
@@ -96,7 +98,8 @@ public class SetupActivity extends Activity {
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                 android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                v.setPadding(i.left, i.top, i.right, 0);
+                v.setPadding(i.left, 0, i.right, 0);
+                header.inset(i.top);
                 for (FrameLayout page : pages) {
                     View scroll = page.findViewWithTag("scroll");
                     scroll.setPadding(0, 0, 0, i.bottom);
@@ -106,9 +109,10 @@ public class SetupActivity extends Activity {
         });
         setContentView(root);
         int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        root.getWindowInsetsController().setSystemBarsAppearance(ui.dark ? 0 : light, light);
+        root.getWindowInsetsController().setSystemBarsAppearance(ui.dark ? 0 : WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS, light); // the header is dark enough for white signs
         // Opened from the widget on the inner screen, start on the inner screen's page.
         pager.go(state != null ? state.getInt("page") : eggsInner ? 1 : 0, false);
+        if (state == null) header.rise();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -691,6 +695,7 @@ public class SetupActivity extends Activity {
         String sky = live == null ? "No recent weather yet" : live.words() + ", " + Prefs.degrees(prefs, live.temp) + ", "
                 + DateUtils.getRelativeTimeSpanString(prefs.getLong("weatherTime", 0), now, DateUtils.MINUTE_IN_MILLIS);
         status.setText(place + "\n" + sky);
+        header.show(now, Prefs.lat(prefs), Prefs.lon(prefs), live);
         for (int i = 0; i <= EGGS; i++) for (Preview p : previews[i]) if (p.theme < 0) p.refresh();
         later.removeCallbacks(redraw);
         later.postDelayed(redraw, 350);

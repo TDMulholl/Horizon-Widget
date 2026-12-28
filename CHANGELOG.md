@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1: Fixes and a living header
+
+- The switches in the app answer to taps again.
+- Voyager and everything else near the ground keep clear of the Synthwave mountains, on every width.
+- The top of the app shows the sky outside, with the sun or moon where it stands, the weather and the time to the next sunset or sunrise.
+
 ## 1.4: A new app
 
 - Rebuilt app with pages you can swipe between, in the colours of your phone and in light or dark.

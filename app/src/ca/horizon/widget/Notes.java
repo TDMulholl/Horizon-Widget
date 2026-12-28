@@ -3,6 +3,10 @@ package ca.horizon.widget;
 /** What changed in each version, newest first: version, date, title, then the changes. Add an entry with every release. */
 final class Notes {
     static final String[][] ALL = {
+            {"1.4.1", "December 28, 2026", "Fixes and a living header",
+                    "The switches in the app answer to taps again",
+                    "Voyager and everything else near the ground keep clear of the Synthwave mountains, on every width",
+                    "The top of the app shows the sky outside, with the sun or moon where it stands, the weather and the time to the next sunset or sunrise"},
             {"1.4", "December 28, 2026", "A new app",
                     "Rebuilt app with pages you can swipe between, in the colours of your phone and in light or dark",
                     "Live preview pinned to the top, with a slider for the time of day and sample weather",

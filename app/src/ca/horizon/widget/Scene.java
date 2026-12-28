@@ -287,8 +287,9 @@ class Scene {
     }
 
     /** The sunlit part of the moon, turned the way it hangs in the sky now. */
-    Path litPart(float x, float y, float r) {
-        double[] m = Sky.moonLight(now, lat, lon);
+    Path litPart(float x, float y, float r) { return litPart(x, y, r, Sky.moonLight(now, lat, lon)); }
+
+    static Path litPart(float x, float y, float r, double[] m) {
         float lit = (float) m[0], k = Math.abs(1 - 2 * lit) * r;
         Path p = new Path();
         p.addArc(new RectF(x - r, y - r, x + r, y + r), -90, 180);

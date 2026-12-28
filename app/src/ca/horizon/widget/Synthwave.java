@@ -46,9 +46,11 @@ class Synthwave extends Scene {
         line.clearShadowLayer();
     }
 
+    private float mountainWidth() { return Math.min(w * 0.30f, 150 * dp); }
+
     private void mountains() {
         float[] high = {0, 0.55f, 0.30f, 1, 0.45f, 0.70f, 0};
-        float tall = Math.min(h * 0.12f, 20 * dp), wide = Math.min(w * 0.30f, 150 * dp);
+        float tall = Math.min(h * 0.12f, 20 * dp), wide = mountainWidth();
         for (int side = -1; side <= 1; side += 2) {
             Path p = new Path();
             for (int i = 0; i < high.length; i++) {
@@ -126,7 +128,7 @@ class Synthwave extends Scene {
     @Override int nearColor() { return inner ? mix(pal.neonWarm, pal.neonCool, 0.55f) : pal.neonFloorDeep; }
 
     @Override void model(Path p, int color, int rim) { super.model(p, inner ? mix(pal.neonDeep, pal.neonCloud, 0.9f) : mix(pal.neonDeep, pal.neonCloud, 0.5f), rim); }
-    @Override float scenery() { return inner ? 0.21f : 0.32f; } // the mountains
+    @Override float scenery() { return (mountainWidth() + 4 * dp) / w; }
     @Override int rimColor() { return pal.neonCool; }
 
     @Override int markColor(int kind) { return kind == Weather.STORM ? pal.neonSun[darkInk ? 1 : 0] : kind == Weather.RAIN ? (darkInk ? 0xFF1F6E64 : pal.neonCool) : (darkInk ? 0xFF6B4A8C : pal.snowLight); }

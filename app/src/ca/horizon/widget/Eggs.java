@@ -247,7 +247,8 @@ final class Eggs {
         return false;
     }
 
-    private float inSky(float share, float y, float wide, float high) { return free(s.w * share, y, wide, high, 0); }
+    /** What flies low keeps clear of the mountains as well. */
+    private float inSky(float share, float y, float wide, float high) { return free(s.w * share, y, wide, high, y + high > s.base - 0.10f * s.h ? s.w * s.scenery() : 0); }
 
     /** For what stands on the ground: also clear of the theme's own mountains. */
     private float onGround(float share, float wide, float high) { return free(s.w * share, s.base - high, wide, high, s.w * s.scenery()); }

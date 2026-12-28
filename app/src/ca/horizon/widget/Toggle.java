@@ -32,6 +32,8 @@ final class Toggle extends CompoundButton {
         setMinHeight(ui.px(56));
         setPadding(ui.px(8), ui.px(8), ui.px(72), ui.px(8));
         setBackground(ui.touchable(ui.card, ui.text, ui.px(14), 0));
+        setClickable(true); // a CompoundButton without a style of its own does not answer to touch
+        setFocusable(true);
         setChecked(on);
         at = on ? 1 : 0;
     }

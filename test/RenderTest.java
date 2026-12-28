@@ -212,8 +212,95 @@ public class RenderTest {
         assertTrue(org.robolectric.Shadows.shadowOf(HorizonWidget.tap(a)).isBroadcast());
         p.edit().putInt("tap", Prefs.TAP_APP).putString("tapPackage", "gone.app").commit();
         assertTrue(org.robolectric.Shadows.shadowOf(HorizonWidget.tap(a)).isActivity());
-        assertEquals("1.4", Notes.ALL[0][0]);
+        assertEquals(a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName, Notes.ALL[0][0]);
         assertNotNull(find(a.pager.getChildAt(4), TextView.class, "Installed"));
+    }
+
+    static void gather(View in, Class<?> type, List<View> to) {
+        if (type.isInstance(in)) to.add(in);
+        if (in instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) in).getChildCount(); i++) gather(((android.view.ViewGroup) in).getChildAt(i), type, to);
+    }
+
+    /** A finger on the middle of the view, given to the window as Android does. */
+    static void tap(SetupActivity a, View v) throws Exception {
+        View scroll = v;
+        while (scroll != null && !"scroll".equals(scroll.getTag())) scroll = scroll.getParent() instanceof View ? (View) scroll.getParent() : null;
+        int[] me = new int[2], box = new int[2];
+        if (scroll != null) {
+            v.getLocationInWindow(me); scroll.getLocationInWindow(box);
+            scroll.scrollBy(0, me[1] - box[1] - scroll.getHeight() / 2);
+        }
+        v.getLocationInWindow(me);
+        float x = me[0] + v.getWidth() * 0.6f, y = me[1] + v.getHeight() / 2f;
+        View window = a.getWindow().getDecorView();
+        long t = android.os.SystemClock.uptimeMillis();
+        window.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, 0, x, y, 0));
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(120, java.util.concurrent.TimeUnit.MILLISECONDS);
+        window.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 120, 1, x, y, 0));
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    /** Every switch, on every page, changes at a real touch, is saved, and changes back. Chips, themes, eyes and tabs too. */
+    @Test @Config(qualifiers = "w420dp-h1000dp-xhdpi") public void touches() throws Exception {
+        SharedPreferences p = Prefs.of(RuntimeEnvironment.getApplication());
+        SetupActivity a = Robolectric.buildActivity(SetupActivity.class).setup().get();
+        int count = 0;
+        for (int round = 0; round < 4; round++) { // cover, inner, and the Easter eggs of both
+            int page = Math.min(round, 2);
+            a.pager.go(page, false); shoot(a, "touch");
+            if (round == 3) { tap(a, find(a.pager.getChildAt(2), TextView.class, "Inner: Starfleet")); shoot(a, "touch"); }
+            List<View> all = new ArrayList<View>();
+            gather(a.pager.getChildAt(page), Toggle.class, all);
+            assertTrue(all.size() >= 5);
+            for (View v : all) for (int k = 0; k < 2; k++) {
+                boolean was = ((Toggle) v).isChecked();
+                Map<String, ?> before = new HashMap<String, Object>(p.getAll());
+                tap(a, v);
+                assertEquals(((Toggle) v).getText().toString(), !was, ((Toggle) v).isChecked());
+                assertNotEquals(((Toggle) v).getText().toString(), before, p.getAll());
+                count++;
+            }
+        }
+        System.out.println(count + " taps on switches");
+        View eggs = a.pager.getChildAt(2);
+        tap(a, find(eggs, TextView.class, "At the same time, 2")); assertEquals(2, Prefs.eggCount(p, true));
+        tap(a, find(eggs, View.class, "Try out Borg cube")); shoot(a, "touch"); assertNotNull(find(eggs, TextView.class, "Trying out: Borg cube"));
+        tap(a, find(a.getWindow().getDecorView(), TextView.class, "General")); shoot(a, "touch"); assertEquals(3, a.pager.page());
+        tap(a, find(a.pager.getChildAt(3), TextView.class, "Temperature, \u00B0F")); assertTrue(Prefs.fahrenheit(p));
+        a.pager.go(0, false); shoot(a, "touch");
+        tap(a, find(a.pager.getChildAt(0), LinearLayout.class, "Minimalist")); assertEquals(2, Prefs.theme(p, false));
+    }
+
+    /** On every width, nothing that stands on the ground or flies low is behind the Synthwave mountains. */
+    @Test public void clearOfMountains() throws Exception {
+        for (int in = 0; in < 2; in++) for (int width = in == 1 ? 400 : 300; width <= 900; width += 25) for (Eggs.Kind k : Eggs.KINDS) {
+            if (k.inner != (in == 1)) continue;
+            Scene s = Scene.theme(1);
+            s.now = at(12, 28, 13, 30); s.lat = 51.51; s.lon = -0.13; s.zone = ZONE; s.inner = k.inner; s.darkInk = !k.inner; s.only = k.id;
+            HorizonWidget.picture(s, width, 108, 1);
+            float edge = Math.min(width * 0.30f, 150);
+            for (float[] b : s.busy) if (b[1] + b[3] > s.base - 10 && b[2] < (width - 2 * edge) / 2 - 5)
+                assertTrue(k.name + " at width " + width, b[0] - b[2] >= edge && b[0] + b[2] <= width - edge);
+        }
+    }
+
+    /** The header over a day. */
+    @Test @Config(qualifiers = "w420dp-h200dp-xhdpi") public void header() throws Exception {
+        assertEquals("Sunset in 3 h 58 min", Header.next(at(12, 28, 12, 0), 51.51, -0.13));
+        assertTrue(Header.next(at(12, 28, 20, 0), 51.51, -0.13).startsWith("Sunrise in 12 h "));
+        long[] times = {at(12, 28, 7, 40), at(12, 28, 8, 20), at(12, 28, 12, 0), at(12, 28, 15, 0), at(12, 28, 16, 30), at(12, 28, 17, 10), at(12, 28, 21, 0), at(12, 28, 12, 0), at(6, 21, 13, 0), at(12, 26, 23, 0)};
+        Bitmap all = Bitmap.createBitmap(1740, 5 * 300, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(all);
+        for (int i = 0; i < times.length; i++) {
+            Header h = new Header(new Ui(Robolectric.buildActivity(android.app.Activity.class).get()));
+            h.inset(60);
+            h.show(times[i], 51.51, -0.13, i == 7 ? wx(73, 100, 33, 270) : i % 3 == 0 ? null : wx(1, 20, 5, 270));
+            h.measure(View.MeasureSpec.makeMeasureSpec(840, View.MeasureSpec.EXACTLY), 0);
+            h.layout(0, 0, 840, h.getMeasuredHeight());
+            c.save(); c.translate(i % 2 * 870, i / 2 * 300); h.draw(c); c.restore();
+        }
+        new File("/tmp/out").mkdirs();
+        try (OutputStream o = new FileOutputStream("/tmp/out/app_header.png")) { all.compress(Bitmap.CompressFormat.PNG, 100, o); }
     }
 
     static Scene egg(long t, boolean inner, int count, int cycle, int often, boolean shuffle) {
