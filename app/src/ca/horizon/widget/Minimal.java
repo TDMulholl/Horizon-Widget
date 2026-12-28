@@ -61,13 +61,13 @@ class Minimal extends Scene {
         outline(p, 1.7f);
     }
 
-    @Override void ring(Ring g) {
-        c.drawPath(g.edge, cut);
-        outline(g.front, 1.5f);
-        outline(g.back, 1.2f);
-        outline(g.lip, 1.2f);
-        super.trace(g.script, ink, Math.max(0.8f * dp, g.wide * 0.028f));
+    @Override void eye(Eye e) {
+        outline(e.flames[0], 1.3f);
+        outline(e.eye, 1.6f);
+        fill.setColor(ink);
+        c.drawPath(e.slit, fill);
     }
+
 
     @Override void moon(float x, float y, double cover) {
         c.drawCircle(x, y, r * 1.25f, cut);

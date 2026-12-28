@@ -3,6 +3,8 @@ package ca.horizon.widget;
 /** What changed in each version, newest first: version, date, title, then the changes. Add an entry with every release. */
 final class Notes {
     static final String[][] ALL = {
+            {"1.5.1", "December 28, 2026", "The Eye",
+                    "The Eye of Sauron, wreathed in flames, takes the place of the midday sun instead of the One Ring"},
             {"1.5", "December 28, 2026", "Any place, and the One Ring",
                     "Type a city to set the sky and the weather to it, with suggestions as you type, or go back to your phone\u2019s location",
                     "Times follow the clocks of the place you choose",

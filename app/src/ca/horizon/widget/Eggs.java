@@ -27,7 +27,7 @@ final class Eggs {
 
     // ---- Which one
 
-    static final int NONE = 0, WALKERS = 1, MORDOR = 2, HOBBIT_HOLE = 3, EAGLES = 4, NAZGUL = 5, RIDER = 6, RING = 7, BEACONS = 8, EVENSTAR = 9, FIREWORKS = 10, DOOM = 11;
+    static final int NONE = 0, WALKERS = 1, MORDOR = 2, HOBBIT_HOLE = 3, EAGLES = 4, NAZGUL = 5, RIDER = 6, EYE = 7, BEACONS = 8, EVENSTAR = 9, FIREWORKS = 10, DOOM = 11;
     static final int STATION = 21, WORMHOLE = 22, GALAXY = 23, INTREPID = 24, DEFIANT = 25, LANDED = 26, CUBE = 27, INSIGNIA = 28, LIGHTS = 29, WARP = 30;
 
     /** One that can be switched on and off: its number, its name and when it shows. */
@@ -52,7 +52,7 @@ final class Eggs {
             new Kind(EAGLES, false, false, "The Eagles", "By day, in a mostly clear sky"),
             new Kind(EVENSTAR, false, false, "The star of E\u00E4rendil", "After dark, in a mostly clear sky"),
             new Kind(RIDER, false, true, "Gandalf at first light", "Just after sunrise"),
-            new Kind(RING, false, true, "The One Ring", "Takes the place of the midday sun, for half an hour"),
+            new Kind(EYE, false, true, "The Eye of Sauron", "Takes the place of the midday sun, for half an hour"),
             new Kind(BEACONS, false, true, "The beacons of Gondor", "At dusk, one after another"),
             new Kind(NAZGUL, false, true, "Nazg\u00FBl", "During thunderstorms"),
             new Kind(FIREWORKS, false, true, "Bilbo\u2019s birthday", "Fireworks on the night of September 22"),
@@ -94,7 +94,7 @@ final class Eggs {
         if (date == 922 && !s.dayTime && on(FIREWORKS)) show.add(FIREWORKS);
         if (storm && on(NAZGUL)) show.add(NAZGUL);
         if (s.dayTime && s.pass != null) {
-            if (Math.abs(s.now - (s.pass.rise + s.pass.set) / 2) < 15 * 60000L && on(RING)) show.add(RING);
+            if (Math.abs(s.now - (s.pass.rise + s.pass.set) / 2) < 15 * 60000L && on(EYE)) show.add(EYE);
             if (s.pass.progress(s.now) < 0.08 && on(RIDER)) show.add(RIDER); // "Look to my coming at first light"
         }
         if (!s.dayTime && s.light > 0 && hours >= 12 && on(BEACONS)) show.add(BEACONS); // lit one by one as the light goes

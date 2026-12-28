@@ -98,15 +98,15 @@ class Scene {
         marks = expected(body);
         busy.clear();
         shown = eggs || only != 0 ? Eggs.pick(this) : new int[0];
-        boolean ring = false; // the One Ring takes the place of the sun
-        for (int egg : shown) ring |= egg == Eggs.RING;
-        if (ring) {
+        boolean eye = false; // the Eye takes the place of the sun
+        for (int egg : shown) eye |= egg == Eggs.EYE;
+        if (eye) {
             if (!up) { // only when it is tried out
                 bodyUp = up = true;
                 bx = sunX = w / 2;
                 by = sunY = top;
             }
-            busy.add(new float[] {bx, by, r * 1.9f, r * 1.4f});
+            busy.add(new float[] {bx, by, r * 2.5f, r * 1.9f});
         }
         c.save();
         c.clipPath(hills);
@@ -119,7 +119,7 @@ class Scene {
         if (up) {
             c.save();
             c.clipPath(hills);
-            if (ring) ring(new Ring(bx, by, r * 1.75f * Math.max(0.85f, Math.min(1.2f, eggSize)))); else if (day) sun(bx, by, sun[0], cover); else moon(bx, by, cover);
+            if (eye) eye(new Eye(bx, by, r * 1.55f * Math.max(0.85f, Math.min(1.1f, eggSize)))); else if (day) sun(bx, by, sun[0], cover); else moon(bx, by, cover);
             c.restore();
         }
         c.save();
@@ -131,7 +131,7 @@ class Scene {
             if (weather.snow()) snow();
         }
         c.restore();
-        if (up && !ring) frontCloud(bx, by);
+        if (up && !eye) frontCloud(bx, by);
         if (shown.length > 0) {
             c.save();
             c.clipPath(hills);
@@ -339,33 +339,35 @@ class Scene {
         c.drawCircle(x, y, r, line);
     }
 
-    /** Gold, in the glow of the fire that brings out its letters. */
-    void ring(Ring g) {
-        radial(g.x, g.y, g.wide * 1.55f, alpha(0xFFFF9A2E, darkInk ? 0.75f : 0.60f), alpha(0xFFFF7A1E, 0.22f));
-        gold(g, 0xFF7A4A10, 0xFFD99A2B, 0xFFFFE9A8, 0xFF8A5212);
-        letters(g, 0xFFFF5A12, 0xFFFFF3C4, 0xFF9E2A00);
-        trace(g.edge, darkInk ? 0xFF6B3E0C : 0xFF9A6418, 0.7f * dp);
+    void eye(Eye e) {
+        eye(e, new int[] {0xFFB3260C, 0xFFF0641A, 0xFFFFB437}, new int[] {0xFFFFF0A8, 0xFFFFC23C, 0xFFF0701A, 0xFF9E1F08}, 0xFF1A0503, 0xFFFF7A1E);
     }
 
-    /** The three parts of the ring, shaded across like polished metal. */
-    void gold(Ring g, int dark, int middle, int bright, int within) {
-        float x0 = g.x - g.wide, x1 = g.x + g.wide;
-        fill.setColor(Color.BLACK);
-        fill.setShader(new LinearGradient(x0, 0, x1, 0, new int[] {middle, within, within, middle}, new float[] {0, 0.3f, 0.75f, 1}, Shader.TileMode.CLAMP));
-        c.drawPath(g.back, fill);
-        fill.setShader(new LinearGradient(x0, 0, x1, 0, new int[] {dark, middle, bright, middle, middle, dark}, new float[] {0, 0.14f, 0.27f, 0.42f, 0.80f, 1}, Shader.TileMode.CLAMP));
-        c.drawPath(g.front, fill);
-        fill.setShader(new LinearGradient(x0, 0, x1, 0, new int[] {middle, bright, mix(bright, Color.WHITE, 0.5f), bright, middle}, null, Shader.TileMode.CLAMP));
-        c.drawPath(g.lip, fill);
+    /** Glow, three layers of fire, the burning eye and its slit. */
+    void eye(Eye e, int[] fire, int[] iris, int slit, int glow) {
+        radial(e.x, e.y, e.wide * 1.75f, alpha(glow, 0.62f), alpha(glow, 0.20f));
+        Matrix flat = new Matrix();
+        flat.setScale(1, 0.80f, e.x, e.y);
+        float[] ends = {1.75f, 1.52f, 1.30f};
+        for (int i = 0; i < fire.length; i++) { // hot at the eye, gone at the tips
+            RadialGradient heat = new RadialGradient(e.x, e.y, e.wide * ends[i], new int[] {fire[Math.min(i + 1, 2)], fire[i], alpha(fire[i], i == 0 ? 0.45f : 0.30f)}, new float[] {0.52f, 0.72f, 1}, Shader.TileMode.CLAMP);
+            heat.setLocalMatrix(flat);
+            fill.setColor(Color.BLACK);
+            fill.setShader(heat);
+            c.drawPath(e.flames[i], fill);
+        }
+        RadialGradient burning = new RadialGradient(e.x, e.y, e.wide, iris, new float[] {0.08f, 0.32f, 0.62f, 1}, Shader.TileMode.CLAMP);
+        fill.setShader(burning);
+        c.drawPath(e.eye, fill);
         fill.setShader(null);
-    }
-
-    void letters(Ring g, int fire, int core, int edge) {
-        line.setShadowLayer(g.wide * 0.09f, 0, 0, fire);
-        trace(g.script, edge, g.wide * 0.055f);
+        trace(e.veins, alpha(iris[3], 0.50f), Math.max(0.5f * dp, e.wide * 0.018f));
+        line.setShadowLayer(e.wide * 0.08f, 0, 0, iris[3]); // the lidless edge, charred rather than drawn
+        trace(e.eye, alpha(iris[3], 0.75f), Math.max(0.6f * dp, e.wide * 0.022f));
         line.clearShadowLayer();
-        trace(g.script, fire, g.wide * 0.042f);
-        trace(g.script, core, g.wide * 0.020f);
+        fill.setColor(slit);
+        fill.setShadowLayer(e.wide * 0.07f, 0, 0, iris[3]);
+        c.drawPath(e.slit, fill);
+        fill.clearShadowLayer();
     }
 
     void stars(float strength) {

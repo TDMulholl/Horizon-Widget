@@ -352,8 +352,8 @@ public class RenderTest {
         }
     }
 
-    /** The One Ring at the phone's size, low, and beside clouds; the arc from faint to solid. */
-    @Test public void ringAndArc() throws Exception {
+    /** The Eye at the phone's size, low, and beside clouds; the arc from faint to solid. */
+    @Test public void eyeAndArc() throws Exception {
         Bitmap all = Bitmap.createBitmap(4 * 810, 4 * 480, Bitmap.Config.ARGB_8888);
         android.graphics.Canvas c = new android.graphics.Canvas(all);
         for (int th = 0; th < 4; th++) for (int k = 0; k < 4; k++) {
@@ -362,12 +362,12 @@ public class RenderTest {
             if (k == 2) s.weather = wx(3, 95, 10, 270);
             if (k == 3) s.weather = wx(2, 50, 10, 270);
             Bitmap b = HorizonWidget.picture(s, 420, k == 3 ? 120 : 245, 1.9f);
-            assertTrue("theme " + th + " " + k, Arrays.stream(s.shown).anyMatch(id -> id == Eggs.RING));
+            assertTrue("theme " + th + " " + k, Arrays.stream(s.shown).anyMatch(id -> id == Eggs.EYE));
             c.save(); c.translate(k * 810, th * 480);
             c.drawColor(0); android.graphics.Paint g = new android.graphics.Paint(); g.setColor(k == 1 ? 0xFF10162A : 0xFFDDE1DB); c.drawRect(0, 0, 798, 466, g);
             c.drawBitmap(b, 0, 0, null); c.restore();
         }
-        try (OutputStream o = new FileOutputStream("/tmp/out/ring.png")) { all.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        try (OutputStream o = new FileOutputStream("/tmp/out/eye.png")) { all.compress(Bitmap.CompressFormat.PNG, 100, o); }
         for (int th = 0; th < 4; th++) {
             long[] sum = new long[3];
             for (int k = 0; k < 3; k++) {

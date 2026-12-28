@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1: The Eye
+
+- The Eye of Sauron, wreathed in flames, takes the place of the midday sun instead of the One Ring.
+
 ## 1.5: Any place, and the One Ring
 
 - Type a city to set the sky and the weather to it, with suggestions as you type, or go back to your phone’s location.

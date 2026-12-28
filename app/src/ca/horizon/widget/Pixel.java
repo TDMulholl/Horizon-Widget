@@ -92,31 +92,27 @@ class Pixel extends Scene {
         }
     }
 
-    @Override void ring(Ring g) {
-        int n = Math.round(g.wide * 1.3f);
+    @Override void eye(Eye e) {
+        int n = Math.round(e.wide * 1.6f);
         for (int dy = -n; dy <= n; dy++) for (int dx = -n; dx <= n; dx++) { // firelight, thinner the farther out
-            double d = Math.hypot(dx, dy * 1.25) / n;
-            if (d < 1 - BAYER[(dy & 3) * 4 + (dx & 3)] / 17.0) above(Math.round(g.x) + dx, Math.round(g.y) + dy, alpha(d < 0.6 ? 0xFFFFB03A : 0xFFFF7A2A, 0.75f));
+            double d = Math.hypot(dx, dy * 1.2) / n;
+            if (d < 0.95 - BAYER[(dy & 3) * 4 + (dx & 3)] / 24.0) above(Math.round(e.x) + dx, Math.round(e.y) + dy, alpha(0xFFFF7A2A, 0.45f));
         }
-        stamp(g.edge, 0xFF5E3208, 2);
-        stamp(g.back, 0xFF8A4E12, 0);
-        stamp(g.front, 0xFFE0A032, 0);
-        for (int side = -1; side <= 1; side += 2) { // darker toward the ends, with a gleam on the left
-            Path end = new Path();
-            end.addRect(g.x + side * g.wide * 0.78f, g.y - g.wide, g.x + side * g.wide * 1.2f, g.y + g.wide, Path.Direction.CW);
-            end.op(g.front, Path.Op.INTERSECT);
-            stamp(end, 0xFFB06F1C, 0);
+        int[] fire = {0xFFB3260C, 0xFFF0641A, 0xFFFFB437};
+        for (int i = 0; i < fire.length; i++) stamp(e.flames[i], fire[i], 0);
+        stamp(e.eye, 0xFF8A1B08, 0);
+        int[] iris = {0xFFE2551A, 0xFFFFA62E, 0xFFFFE27A};
+        for (int i = 0; i < iris.length; i++) {
+            Path p = new Path();
+            android.graphics.Matrix in = new android.graphics.Matrix();
+            in.setScale(0.86f - 0.24f * i, 0.86f - 0.16f * i, e.x, e.y);
+            e.eye.transform(in, p);
+            stamp(p, iris[i], 0);
         }
-        stamp(g.lip, 0xFFFFE488, Math.max(1, g.wide * 0.05f));
-        // The letters: one cell wide, some reaching up and some down
-        String[] rows = {"#..#...#..#..#...#.", "##.##.#.##.##.##.#.", "#.#.#.#.#.#.#.#.##.", "..#...#...#..#....."};
-        int half = Math.round(g.wide * 0.70f);
-        for (int dx = -half; dx <= half; dx++) {
-            float[] at = g.on(dx / g.wide, false);
-            for (int j = 0; j < rows.length; j++) if (rows[j].charAt((dx + half) % rows[0].length()) == '#')
-                above(Math.round(at[0]), Math.round(at[1]) - 2 + j, j == 0 || j == 3 ? 0xFFFF5A1E : 0xFFC21E00);
-        }
+        stamp(e.slit, 0xFF1A0503, Math.max(1, e.wide * 0.05f));
+        stamp(e.slit, 0xFF1A0503, 0);
     }
+
 
     @Override void moon(float fx, float fy, double cover) {
         int cx = Math.round(fx), cy = Math.round(fy), n = Math.max(4, Math.round(r * 1.05f));
