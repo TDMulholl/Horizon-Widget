@@ -51,6 +51,7 @@ class Scene {
     float clouds = 1, thick = 1; // amount of cloud, width of lines
     java.util.TimeZone zone = java.util.TimeZone.getDefault();
     String riseText, setText, tempText; // null: no labels
+    String nextText; // with the sun and the moon down: which of them rises next, and when
 
     Canvas c;
     float w, h, dp, base, top, r, edge, sunX, sunY;
@@ -61,6 +62,7 @@ class Scene {
     boolean dayTime, bodyUp;
     double cover;
     Sky.Pass pass;
+    float[] words; // where that text stands: middle, half width and half height; null while something is up
     float flake = 1; // size of snow
     float light; // 0 at night, 1 by day
     final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -81,7 +83,7 @@ class Scene {
 
         double[] sun = Sky.at(Sky.SUN, now, lat, lon);
         boolean day = Sky.isUp(Sky.SUN, now, lat, lon);
-        int body = day ? Sky.SUN : Sky.MOON;
+        int body = Sky.shown(now, lat, lon);
         pass = Sky.pass(body, now, lat, lon);
         boolean up = day || Sky.isUp(Sky.MOON, now, lat, lon);
         cover = weather == null ? 0 : weather.cloud;
@@ -100,6 +102,9 @@ class Scene {
         makeHills();
         marks = expected(body);
         busy.clear();
+        words = up || nextText == null ? null : wordsAt();
+        if (words != null) busy.add(words);
+        if (!up && pass != null) busy.add(new float[] {risingX(), base - 8 * dp, 9 * dp, 14 * dp});
         shown = eggs || only != 0 ? Eggs.pick(this) : new int[0];
         boolean eye = false; // the Eye takes the place of the sun
         for (int egg : shown) eye |= egg == Eggs.EYE;
@@ -115,6 +120,7 @@ class Scene {
         c.clipPath(hills);
         if (light < 0.5f) stars((1 - light * 2) * (float) (1 - cover / 115));
         if (sun[0] < 10 && sun[0] > -9) glow(sun);
+        if (!up && pass != null && only != Eggs.EYE) dawning(body, risingX(), near());
         if (pass != null && showArc) arc(body, pass);
         c.restore();
 
@@ -129,13 +135,13 @@ class Scene {
         c.clipPath(hills);
         behind();
         for (int egg : shown) Eggs.sky(this, egg);
+        aroundWords();
         if (weather != null) {
             if (weather.thunder()) bolts(bx);
             if (weather.rain()) rain();
             if (weather.snow()) snow();
         }
         c.restore();
-        if (up && !eye) frontCloud(bx, by);
         if (shown.length > 0) {
             c.save();
             c.clipPath(hills);
@@ -143,11 +149,19 @@ class Scene {
             c.restore();
         }
         ground();
+        if (!up && pass != null) {
+            float gx = risingX();
+            waiting(gx, hill(gx, 0, hillSize()), Math.min(r * 0.80f, h - base - (labels ? 18 : 2) * dp), near());
+        }
         for (float[] m : marks) mark((int) m[2], m[0], m[1]);
         if (weather != null) {
+            c.save();
+            aroundWords();
             if (weather.fog()) fog();
             if (weather.windy()) wind();
+            c.restore();
         }
+        if (words != null) words(body);
         if (labels) labels();
     }
 
@@ -298,6 +312,108 @@ class Scene {
         c.restoreToCount(layer);
     }
 
+    // ---- While neither the sun nor the moon is up
+
+    float risingX() { return x(0.02); }
+
+    /** How soon the next one rises: 0 from five hours ahead, 1 as it does. */
+    float near() { return Math.max(0, Math.min(1, 1 - (pass.rise - now) / (5 * 3600000f))); }
+
+    /** What is drawn on the land with has to show on it. */
+    int floorInk() { return ink; }
+    /** The same for the scenery at the side. */
+    int sideInk() { return ink; }
+
+    /** A faint light where it will rise, stronger as the time comes. It stands behind everything else. */
+    void dawning(int body, float gx, float near) {
+        int color = body == Sky.SUN ? (darkInk ? 0xFFF09A3E : 0xFFFFB05A) : darkInk ? 0xFF7E94D8 : 0xFFBFD2FF;
+        float gy = hill(gx, 0, hillSize());
+        int layer = c.saveLayer(0, 0, w, h, null);
+        c.save();
+        c.scale(1.6f, 1, gx, gy);
+        radial(gx, gy, r * (1.9f + 1.1f * near), alpha(color, 0.22f + 0.30f * near), alpha(color, 0.07f + 0.10f * near));
+        c.restore();
+        fadeSides(0.07f);
+        c.restoreToCount(layer);
+    }
+
+    /** Its disc in dashes under the horizon, and two small arrows that point up. */
+    void waiting(float gx, float gy, float q, float near) {
+        line.setColor(alpha(sideInk(), 0.45f + 0.25f * near));
+        line.setStrokeWidth(1.4f * thick * dp);
+        float k = Math.min(4.6f * dp, r * 0.35f);
+        for (int i = 0; i < 2; i++) {
+            float y = gy - k * (1.2f + 1.15f * i);
+            Path p = new Path();
+            p.moveTo(gx - k, y);
+            p.lineTo(gx, y - k * 0.8f);
+            p.lineTo(gx + k, y);
+            c.drawPath(p, line);
+        }
+        if (q < 4 * dp) return; // no room under the horizon
+        c.save();
+        c.clipOutPath(hills);
+        line.setPathEffect(new android.graphics.DashPathEffect(new float[] {2.6f * dp, 3.4f * dp}, 0));
+        line.setColor(alpha(floorInk(), 0.50f + 0.25f * near));
+        line.setStrokeWidth(1.2f * thick * dp);
+        c.drawCircle(gx, gy + dp, q, line);
+        line.setPathEffect(null);
+        c.restore();
+    }
+
+    boolean inWords(float x, float y) { return words != null && Math.abs(x - words[0]) < words[2] && Math.abs(y - words[1]) < words[3]; }
+
+    /** Rain, fog and wind leave the text free. */
+    private void aroundWords() { if (words != null) c.clipOutRect(words[0] - words[2], words[1] - words[3] * 0.85f, words[0] + words[2], words[1] + words[3] * 0.85f); }
+
+    private boolean low() { return h < 150 * dp; }
+
+    private Paint wordPaint() {
+        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTextSize((low() ? 13 : 15) * dp);
+        t.setColor(ink);
+        t.setShadowLayer(3 * dp, 0, 0, shade(0.8f));
+        return t;
+    }
+
+    private float symbolSize() { return (low() ? 7 : 8.5f) * dp; }
+
+    /** Under the top of the path. */
+    float wordsY() { return base - (base - top) * (low() ? 0.48f : 0.42f); }
+
+    float[] wordsAt() { return new float[] {w / 2, wordsY(), (wordPaint().measureText(nextText) + 3.4f * symbolSize()) / 2 + 5 * dp, (low() ? 10 : 12) * dp}; }
+
+    /** The sun or moon half over a line, and the time it rises. */
+    void words(int body) {
+        float q = symbolSize(), x = words[0] - words[2] + 5 * dp + 1.2f * q, y = words[1] + 0.35f * q;
+        line.setColor(ink);
+        line.setStrokeWidth(1.5f * dp);
+        line.setShadowLayer(3 * dp, 0, 0, shade(0.8f));
+        Path p = new Path();
+        if (body == Sky.SUN) {
+            p.addArc(new RectF(x - 0.62f * q, y - 0.62f * q, x + 0.62f * q, y + 0.62f * q), 180, 180);
+            for (int i = 0; i < 5; i++) {
+                double a = Math.PI * (1 + i / 4.0);
+                if (i == 0 || i == 4) continue;
+                p.moveTo(x + (float) Math.cos(a) * q * 0.92f, y + (float) Math.sin(a) * q * 0.92f);
+                p.lineTo(x + (float) Math.cos(a) * q * 1.25f, y + (float) Math.sin(a) * q * 1.25f);
+            }
+        } else {
+            Path cut = new Path(), above = new Path();
+            p.addCircle(x, y - 0.35f * q, q, Path.Direction.CW);
+            cut.addCircle(x + 0.55f * q, y - 0.60f * q, 0.88f * q, Path.Direction.CW);
+            above.addRect(x - 2 * q, y - 2 * q, x + 2 * q, y, Path.Direction.CW);
+            p.op(cut, Path.Op.DIFFERENCE);
+            p.op(above, Path.Op.INTERSECT);
+        }
+        p.moveTo(x - 1.2f * q, y);
+        p.lineTo(x + 1.2f * q, y);
+        c.drawPath(p, line);
+        line.clearShadowLayer();
+        c.drawText(nextText, x + 2.2f * q, words[1] + (low() ? 4.6f : 5.4f) * dp, wordPaint());
+    }
+
     // ---- Sun, moon, stars
 
     void sun(float x, float y, double alt, double cover) {
@@ -385,7 +501,8 @@ class Scene {
         for (int i = 0; i < n; i++) {
             float size = (0.5f + 0.8f * rnd.nextFloat() * rnd.nextFloat()) * dp;
             fill.setColor(alpha(ink, Math.max(0, strength) * (0.35f + 0.6f * rnd.nextFloat())));
-            c.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * base * 0.85f, size, fill);
+            float x = rnd.nextFloat() * w, y = rnd.nextFloat() * base * 0.85f;
+            if (!inWords(x, y)) c.drawCircle(x, y, size, fill);
         }
     }
 
@@ -440,13 +557,6 @@ class Scene {
                 cloud(Cloud.single(span[0] + slot * (i + 0.5f) + slack * 0.8f * STEP[q], y + size * 0.30f * DROP[q], s, LOBES[q], LEAN[q]), top, under);
             }
         }
-    }
-
-    /** One cloud tucked under the sun or moon, never over its middle. */
-    void frontCloud(float bx, float by) {
-        if (weather == null || clouds <= 0 || cover < 38) return;
-        cloud(Cloud.single(bx + (bx < w / 2 ? 1 : -1) * r * 0.95f, Math.min(by + r * 1.10f, base - hillSize()), r * 1.75f, 4, bx < w / 2 ? -0.6f : 0.6f),
-                cloudTone(pal.cloudTop), cloudTone(pal.cloudUnder));
     }
 
     void cloud(Cloud k, int bright, int under) {
@@ -523,6 +633,7 @@ class Scene {
         for (int i = 0; i < at.length; i++) {
             at[i] *= w;
             if (Math.abs(at[i] - bx) < r * 3.5f) at[i] = bx + (at[i] < bx ? -3.5f : 3.5f) * r;
+            if (words != null && Math.abs(at[i] - words[0]) < words[2] + 0.28f * (base - top)) at[i] = words[0] + (at[i] < words[0] ? -1 : 1) * (words[2] + 0.28f * (base - top));
         }
         return at;
     }

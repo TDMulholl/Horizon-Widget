@@ -175,10 +175,11 @@ public class HorizonWidget extends AppWidgetProvider {
     /** Writes the labels that are switched on, for the scene's time and weather. */
     static void label(Context context, Scene s) {
         SharedPreferences prefs = Prefs.of(context);
-        s.riseText = s.setText = s.tempText = null;
+        s.riseText = s.setText = s.tempText = s.nextText = null;
+        int body = Sky.shown(s.now, s.lat, s.lon);
+        Sky.Pass p = Sky.pass(body, s.now, s.lat, s.lon);
+        if (p != null && !Sky.isUp(body, s.now, s.lat, s.lon)) s.nextText = (body == Sky.SUN ? "Sunrise " : "Moonrise ") + Prefs.clock(context, p.rise);
         if (Prefs.times(prefs, s.inner)) {
-            boolean day = Sky.isUp(Sky.SUN, s.now, s.lat, s.lon);
-            Sky.Pass p = Sky.pass(day ? Sky.SUN : Sky.MOON, s.now, s.lat, s.lon);
             s.riseText = p == null ? "" : Prefs.clock(context, p.rise);
             s.setText = p == null ? "" : Prefs.clock(context, p.set);
         }
@@ -237,7 +238,7 @@ public class HorizonWidget extends AppWidgetProvider {
 
     private static String describe(Context context, Scene s) {
         boolean day = Sky.isUp(Sky.SUN, s.now, s.lat, s.lon);
-        String sky = day ? "Sun is up" : Sky.isUp(Sky.MOON, s.now, s.lat, s.lon) ? "Moon is up" : "Night, moon is down";
+        String sky = day ? "Sun is up" : Sky.isUp(Sky.MOON, s.now, s.lat, s.lon) ? "Moon is up" : "Night, moon is down" + (s.nextText == null ? "" : ". " + s.nextText);
         if (s.weather == null) return sky;
         sky += ". " + s.weather.words() + ", " + Prefs.degrees(Prefs.of(context), s.weather.temp);
         String[] kinds = {"", "Rain", "Snow", "Storm"};

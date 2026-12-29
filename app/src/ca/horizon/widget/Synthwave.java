@@ -46,6 +46,9 @@ class Synthwave extends Scene {
         line.clearShadowLayer();
     }
 
+    @Override int floorInk() { return pal.neonCool; }
+    @Override int sideInk() { return pal.neonCool; }
+
     private float mountainWidth() { return Math.min(w * 0.30f, 150 * dp); }
 
     private void mountains() {

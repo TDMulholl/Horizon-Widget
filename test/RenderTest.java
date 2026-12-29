@@ -438,7 +438,7 @@ public class RenderTest {
             shoot(a, "touch");
             tap(a, find(page, LinearLayout.class, "Tokyo, Japan"));
             assertEquals("Tokyo, Japan", Prefs.place(p)); assertEquals(35.69, Prefs.lat(p), 0.01); assertEquals(139.69, Prefs.lon(p), 0.01);
-            assertFalse(p.contains("weather")); // London's
+            assertNotEquals("{}", p.getString("weather", "")); // London's is gone; Tokyo's may be in already
             assertEquals("", field.getText().toString());
             assertEquals("Asia/Tokyo", HorizonWidget.scene(a, 0, false).zone.getID());
             p.edit().putBoolean("timesCover", true).putInt("hours", 24).apply();
@@ -452,6 +452,28 @@ public class RenderTest {
     }
 
     /** The deck brings each one that may show before any comes again, never what is already there, and keeps to the settings. */
+    /** With both down the widget says which comes first, on both screens and in every theme; with one up it does not. */
+    @Test public void nextRise() throws Exception {
+        android.content.Context context = RuntimeEnvironment.getApplication(); boolean sun = false, moon = false;
+        for (long t = at(12, 28, 0, 0); t < at(12, 28, 0, 0) + 30L * 86400000 && !(sun && moon); t += 1800000) {
+            Scene s = HorizonWidget.scene(context, t, false, 0);
+            boolean up = Sky.isUp(Sky.SUN, t, s.lat, s.lon) || Sky.isUp(Sky.MOON, t, s.lat, s.lon);
+            assertEquals(up, s.nextText == null);
+            if (up) continue;
+            int first = Sky.shown(t, s.lat, s.lon);
+            assertTrue(Sky.pass(first, t, s.lat, s.lon).rise <= Sky.pass(1 - first, t, s.lat, s.lon).rise && Sky.pass(first, t, s.lat, s.lon).rise > t);
+            assertTrue(s.nextText, s.nextText.startsWith(first == Sky.SUN ? "Sunrise " : "Moonrise "));
+            if (first == Sky.SUN ? sun : moon) continue;
+            if (first == Sky.SUN) sun = true; else moon = true;
+            for (int in = 0; in < 2; in++) for (int theme = 0; theme < Scene.THEMES.length; theme++) {
+                Scene d = HorizonWidget.scene(context, t, in == 1, theme);
+                HorizonWidget.picture(d, in == 1 ? 760 : 420, in == 1 ? 108 : 245, 1);
+                assertNotNull(d.words); assertTrue(d.words[0] - d.words[2] > 0 && d.words[1] - d.words[3] > 0 && d.words[1] + d.words[3] < d.base);
+            }
+        }
+        assertTrue(sun && moon);
+    }
+
     @Test public void deck() throws Exception {
         for (int in = 0; in < 2; in++) for (int night = 0; night < 2; night++) for (int count = 1; count < 3; count++) {
             List<Integer> deck = new ArrayList<Integer>(); Random rnd = new Random(5); Map<Integer, Integer> seen = new HashMap<Integer, Integer>();
@@ -465,7 +487,7 @@ public class RenderTest {
                 for (int id : next) { if (count == 1) for (int old : s.shown) assertNotEquals(old, id); assertFalse(s.eggsOff.contains(id)); seen.merge(id, 1, Integer::sum); }
                 last = next;
             }
-            Set<Integer> want = new HashSet<Integer>(in == 1 ? Arrays.asList(Eggs.STATION, Eggs.GALAXY, Eggs.INTREPID, Eggs.LANDED) : Arrays.asList(Eggs.HOBBIT_HOLE, Eggs.WALKERS));
+            Set<Integer> want = new HashSet<Integer>(in == 1 ? Arrays.asList(Eggs.STATION, Eggs.GALAXY, Eggs.INTREPID, Eggs.LANDED, Eggs.BIRD_OF_PREY, Eggs.WARBIRD, Eggs.LIGHTSHIP, Eggs.CRYSTAL) : Arrays.asList(Eggs.HOBBIT_HOLE, Eggs.WALKERS, Eggs.TREEBEARD, Eggs.MUMAK, Eggs.MINAS_TIRITH, Eggs.SWAN_SHIP));
             if (in == 1 && night == 1) want.add(Eggs.INSIGNIA); if (in == 0) want.add(night == 1 ? Eggs.EVENSTAR : Eggs.EAGLES);
             assertEquals(want, seen.keySet());
             assertTrue(seen.toString(), Collections.max(seen.values()) - Collections.min(seen.values()) <= (count == 1 ? 3 : 12));

@@ -110,6 +110,7 @@ class Tapestry extends Storybook {
         line.setColor(alpha(ink, Math.max(0, strength)));
         for (int i = 0; i < n; i++) {
             float x = rnd.nextFloat() * w, y = (0.02f + rnd.nextFloat() * 0.78f) * base, u = (1.2f + 1.4f * rnd.nextFloat()) * dp;
+            if (inWords(x, y)) continue;
             c.drawLine(x - u, y, x + u, y, line);
             c.drawLine(x, y - u, x, y + u, line);
         }
@@ -197,6 +198,7 @@ class Tapestry extends Storybook {
     @Override int farColor() { return darkInk ? 0xFF7F8A86 : 0xFF6F7F92; }
     @Override int nearColor() { return darkInk ? NAVY : 0xFFD9CCAC; }
     @Override int rimColor() { return LINEN; }
+    @Override int floorInk() { return LINEN; }
 
     @Override int markColor(int kind) { return kind == Weather.STORM ? (darkInk ? RUST : OCHRE) : kind == Weather.RAIN ? rainColor() : darkInk ? NAVY : 0xFFF6F1E2; }
 

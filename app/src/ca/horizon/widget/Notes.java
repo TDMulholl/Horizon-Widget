@@ -3,6 +3,11 @@ package ca.horizon.widget;
 /** What changed in each version, newest first: version, date, title, then the changes. Add an entry with every release. */
 final class Notes {
     static final String[][] ALL = {
+            {"1.7", "December 29, 2026", "What rises next",
+                    "With the sun and the moon both down, the widget shows which one rises next and when, with a faint glow where it will come up",
+                    "Four new Easter eggs on the cover screen: Treebeard, a M\u00FBmak, Minas Tirith and the Grey Havens",
+                    "Four new Easter eggs on the inner screen: a Klingon Bird-of-Prey, a Romulan Warbird, a Bajoran lightship and the Crystalline Entity",
+                    "No more cloud in front of the sun and moon"},
             {"1.6", "December 28, 2026", "Medieval, fantasy and a double tap",
                     "Medieval theme: sky and land stitched in wool, with a watchtower and a linen border",
                     "Fantasy theme: an enchanted forest with glowing mushrooms, fireflies, and runes around the sun and moon",

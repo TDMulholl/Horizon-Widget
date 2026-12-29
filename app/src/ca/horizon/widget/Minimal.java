@@ -38,6 +38,14 @@ class Minimal extends Scene {
 
     @Override void glow(double[] sun) { }
 
+    /** No light here, only two thin rings that open as the time comes. */
+    @Override void dawning(int body, float gx, float near) {
+        for (int i = 0; i < 2; i++) {
+            pen(0.9f, (0.20f + 0.20f * near) * (1 - 0.4f * i));
+            c.drawCircle(gx, base, r * (1.15f + 0.35f * near) * (1 + 0.5f * i), line);
+        }
+    }
+
     @Override void arc(int body, Sky.Pass pass) {
         double here = pass.progress(now);
         int n = 120;
@@ -84,7 +92,10 @@ class Minimal extends Scene {
         Random rnd = new Random(7);
         fill.setColor(alpha(ink, 0.75f * Math.max(0, strength)));
         int n = Math.round(w * base / (4200 * dp * dp));
-        for (int i = 0; i < n; i++) c.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * base * 0.8f, 0.9f * dp, fill);
+        for (int i = 0; i < n; i++) {
+            float x = rnd.nextFloat() * w, y = rnd.nextFloat() * base * 0.8f;
+            if (!inWords(x, y)) c.drawCircle(x, y, 0.9f * dp, fill);
+        }
     }
 
     @Override void cloud(Cloud k, int bright, int under) { outline(k.path(), 1.4f); }

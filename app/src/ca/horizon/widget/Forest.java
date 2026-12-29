@@ -167,6 +167,8 @@ class Forest extends Storybook {
 
     @Override int farColor() { return darkInk ? 0xFF5F8A80 : 0xFF4F8F86; }
     @Override int nearColor() { return darkInk ? NEAR : 0xFFBFEFE0; }
+    @Override int floorInk() { return GLOW; }
+    @Override int sideInk() { return GLOW; }
     @Override int rimColor() { return 0xFFE4FFF5; }
     @Override int markColor(int kind) { return kind == Weather.STORM ? (darkInk ? 0xFFB87410 : FIREFLY) : kind == Weather.RAIN ? rainColor() : darkInk ? 0xFF3F7A72 : 0xFFF0FFFA; }
 

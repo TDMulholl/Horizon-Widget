@@ -84,7 +84,7 @@ final class Preview extends View {
                 if (weather > 0) scene.weather = sample(weather, now);
                 if (chosen >= 0) {
                     scene.eggs = false;
-                    scene.riseText = scene.setText = scene.tempText = null;
+                    scene.riseText = scene.setText = scene.tempText = scene.nextText = null;
                 } else HorizonWidget.label(getContext(), scene);
                 final Bitmap b = HorizonWidget.picture(scene, s.getWidth(), s.getHeight(), scale);
                 post(new Runnable() {

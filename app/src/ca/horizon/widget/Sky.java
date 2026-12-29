@@ -57,6 +57,14 @@ final class Sky {
     /** Rising and setting are when the upper edge touches the horizon. */
     static double height(int body, long t, double lat, double lon) { return at(body, t, lat, lon)[0] + 0.267; }
 
+    /** The one the view is about: the sun or else the moon while it is up, and with both down the one that rises first. */
+    static int shown(long t, double lat, double lon) {
+        if (isUp(SUN, t, lat, lon)) return SUN;
+        if (isUp(MOON, t, lat, lon)) return MOON;
+        Pass sun = pass(SUN, t, lat, lon), moon = pass(MOON, t, lat, lon);
+        return sun != null && (moon == null || sun.rise < moon.rise) ? SUN : MOON;
+    }
+
     static boolean isUp(int body, long t, double lat, double lon) { return height(body, t, lat, lon) > 0; }
 
     /** The pass that is under way at t, or the next one if the body is down. Null if none is near (polar regions). */

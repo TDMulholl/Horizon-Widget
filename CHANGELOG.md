@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7: What rises next
+
+- With the sun and the moon both down, the widget shows which one rises next and when, with a faint glow where it will come up.
+- Four new Easter eggs on the cover screen: Treebeard, a Mûmak, Minas Tirith and the Grey Havens.
+- Four new Easter eggs on the inner screen: a Klingon Bird-of-Prey, a Romulan Warbird, a Bajoran lightship and the Crystalline Entity.
+- No more cloud in front of the sun and moon.
+
 ## 1.6: Medieval, fantasy and a double tap
 
 - Medieval theme: sky and land stitched in wool, with a watchtower and a linen border.

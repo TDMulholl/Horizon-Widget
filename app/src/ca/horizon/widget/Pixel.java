@@ -136,6 +136,7 @@ class Pixel extends Scene {
         int n = Math.round(wide * base / 170 * strength);
         for (int i = 0; i < n; i++) {
             int x = rnd.nextInt(wide), y = rnd.nextInt(Math.max(1, Math.round(base * 0.8f)));
+            if (inWords(x, y)) continue;
             dot(x, y, alpha(ink, 0.9f));
             if (i % 6 == 0) for (int k = -1; k <= 1; k += 2) {
                 dot(x + k, y, alpha(ink, 0.45f));
@@ -244,6 +245,16 @@ class Pixel extends Scene {
             case 'W': return 0xFFEAF6FF;
             case 'l': return dim(pal.land);
             case 'D': return 0xFF3F6B3A;
+            case 'G': return 0xFFA3C08A;
+            case 'E': return 0xFF6F9264;
+            case 'F': return 0xFF40593E;
+            case 't': return 0xFF66492E;
+            case 'T': return 0xFF93714A;
+            case 'm': return 0xFF8A9860;
+            case 'e': return 0xFF625C4F;
+            case 'X': return 0xFF827A68;
+            case 'R': return 0xFFA83C2A;
+            case 'q': return 0xFF9A7748;
             case 'y': return light < 0.6f ? 0xFFFFC65C : 0xFFCDB878;
             case 'w': return light < 0.6f ? 0xFFFFC65C : 0xFF4A4528;
             default: return 0;
@@ -320,6 +331,7 @@ class Pixel extends Scene {
     }
 
     private boolean open(int x) {
+        if (!bodyUp && Math.abs(x - risingX()) < 12) return false;
         for (float[] b : busy) if (Math.abs(x - b[0]) < b[2] + 4 && b[1] + b[3] > base - 6) return false;
         return true;
     }
@@ -335,17 +347,53 @@ class Pixel extends Scene {
         dot(x, foot - 2 - tall, dim(white ? 0xFFF4F8FF : mix(pal.tree, pal.landDark, 0.5f)));
     }
 
+    // ---- While neither the sun nor the moon is up
+
+    @Override void dawning(int body, float gx, float near) {
+        int color = body == Sky.SUN ? pal.sunLow : darkInk ? 0xFF7E94D8 : 0xFFBFD2FF;
+        float reach = r * (2.2f + 1.3f * near);
+        for (int y = 0; y < base; y++) for (int x = 0; x < wide; x++) {
+            double d = Math.hypot((x - gx) / 1.6, y - base) / reach;
+            if (x < 10) d += (10 - x) * 0.07;
+            if (d < (0.55 + 0.45 * near) * (1 - BAYER[(y & 3) * 4 + (x & 3)] / 17.0)) above(x, y, alpha(color, 0.30f + 0.17f * near));
+        }
+    }
+
+    @Override void waiting(float gx, float gy, float q, float near) {
+        int x = Math.round(gx), y = Math.round(gy), n = Math.round(q);
+        for (int i = 0; i < 2; i++) for (int k = -2; k <= 2; k++) dot(x + k, y - 5 - 3 * i + Math.abs(k), alpha(ink, 0.55f + 0.2f * near));
+        if (n >= 4) for (int i = 0; i <= 8; i++) dot(x + (int) Math.round(n * Math.cos(Math.PI * i / 8)), y + 1 + (int) Math.round(n * Math.sin(Math.PI * i / 8)), alpha(pal.lightInk, 0.55f + 0.2f * near));
+    }
+
+    private static final String[] SUN_UP = {".....#.....", "..#.....#..", "....###....", "#..#####..#", "...#####...", "###########"}, MOON_UP = {"....###....", "...##......", "..###......", "..####...#.", "...######..", "###########"};
+
+    @Override float[] wordsAt() { return new float[] {w / 2, wordsY(), (plain(nextText).length() * 4 + 15) / 2f + 2, 6}; }
+
+    @Override void words(int body) {
+        String text = plain(nextText);
+        int left = Math.round(words[0] - words[2]) + 2, y = Math.round(words[1]) - 3;
+        String[] rows = body == Sky.SUN ? SUN_UP : MOON_UP;
+        for (int pass = 0; pass < 2; pass++) for (int j = 0; j < rows.length; j++) for (int i = 0; i < rows[j].length(); i++) {
+            if (rows[j].charAt(i) != '#') continue;
+            if (pass == 1) dot(left + i, y - 1 + j, Color.WHITE);
+            else for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) dot(left + i + dx, y - 1 + j + dy, pal.landDark);
+        }
+        write(text, left + 15, y);
+    }
+
     // ---- 3x5 letters
 
-    private static final String KEYS = "0123456789:.-apmCF\u00B0sd";
+    private static final String KEYS = "0123456789:.-apmCF\u00B0sdeinoru";
     private static final int[][] FONT = { // five rows, three bits each
             {7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 3, 1, 7}, {5, 5, 7, 1, 1}, {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 2, 2}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7},
-            {0, 2, 0, 2, 0}, {0, 0, 0, 0, 2}, {0, 0, 7, 0, 0}, {2, 5, 7, 5, 5}, {6, 5, 6, 4, 4}, {5, 7, 7, 5, 5}, {7, 4, 4, 4, 7}, {7, 4, 6, 4, 4}, {2, 5, 2, 0, 0}, {7, 4, 7, 1, 7}, {6, 5, 5, 5, 6}};
+            {0, 2, 0, 2, 0}, {0, 0, 0, 0, 2}, {0, 0, 7, 0, 0}, {2, 5, 7, 5, 5}, {6, 5, 6, 4, 4}, {5, 7, 7, 5, 5}, {7, 4, 4, 4, 7}, {7, 4, 6, 4, 4}, {2, 5, 2, 0, 0}, {7, 4, 7, 1, 7}, {6, 5, 5, 5, 6},
+            {7, 4, 6, 4, 7}, {7, 2, 2, 2, 7}, {6, 5, 5, 5, 5}, {7, 5, 5, 5, 7}, {6, 5, 6, 5, 5}, {5, 5, 5, 5, 7}};
 
     private static String plain(String s) { return s.toLowerCase(java.util.Locale.ROOT).replaceAll("(?<=[a-z])\\.", "").replace('c', 'C').replace('f', 'F').replaceAll("[\\s\\u00A0\\u202F]+", " "); }
 
-    private void write(String text, int x) {
-        int y = high - 7;
+    private void write(String text, int x) { write(text, x, high - 7); }
+
+    private void write(String text, int x, int y) {
         for (int pass = 0; pass < 2; pass++) for (int i = 0; i < text.length(); i++) {
             int k = KEYS.indexOf(text.charAt(i));
             if (k < 0) continue;
